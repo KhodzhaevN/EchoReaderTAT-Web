@@ -32,15 +32,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots
+          name: test-screenshots
           path: tests/shots/
 
-  deploy:
+  build:
     needs: test
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -51,7 +48,7 @@ jobs:
         with:
           path: .model-cache
           key: supertonic3-fp16-${{ hashFiles('tools/build_models.py') }}
-      - name: Собрать сайт (без тестов)
+      - name: Собрать сайт
         run: |
           mkdir _site
           cp -r index.html styles.css manifest.webmanifest sw.js js vendor icons _site/
@@ -65,5 +62,15 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+
+  # публикация — отдельной задачей: к её началу GitHub уже обработал архив сайта (~200 МБ),
+  # иначе deploy-pages иногда не находит его сразу после загрузки
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
