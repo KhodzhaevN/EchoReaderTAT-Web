@@ -70,7 +70,7 @@ const SUPERTONIC_FP16 = new URL('../models/supertonic3-fp16', import.meta.url).h
 const LOW_MEM = { graphOptimizationLevel: 'basic', enableCpuMemArena: false, enableMemPattern: false };
 
 // Версия этого файла: app.js сверяет её со своей — если браузер подсунул старый tts.js из кэша, приложение обновится.
-export const TTS_VERSION = '0.2.4';
+export const TTS_VERSION = '0.2.5';
 
 // Журнал шагов загрузки Supertonic: если iOS закроет страницу, при следующем запуске видно, где это случилось.
 export function stLog(msg) {
@@ -332,7 +332,7 @@ export class SupertonicVoice {
     this._stopResolve = null;
     this._queue = Promise.resolve();   // синтез строго по одной фразе: две сразу на iPhone не помещаются
     this.audioMode = 'element';        // 'element' — <audio>, 'webaudio' — Web Audio
-    this.device = 'hybrid';            // iPhone: 'gpu' | 'hybrid' | 'cpu' — где считать голос
+    this.device = 'cpu';               // iPhone: 'cpu' | 'hybrid' | 'gpu' — где считать голос (видеокарта + звук роняют Safari)
   }
 
   /** Загрузить модель (один раз; браузер сохранит файлы в кэш). progress(text). */
