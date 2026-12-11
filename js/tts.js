@@ -191,6 +191,49 @@ export async function deleteModelCache() {
   localStorage.removeItem('er.stLog');
 }
 
+/** Длинное предложение → куски до maxWords слов: сперва по запятым и тире, длинные куски — поровну.
+ *  Рабочая память видеокарты растёт с длиной куска (3 слова — +27 МБ, 17+ — +70 МБ), а на iPhone её впритык. */
+const SPLIT_BEFORE = new Set(['and', 'but', 'or', 'nor', 'so', 'yet', 'with', 'without', 'which', 'who', 'whom', 'whose', 'that',
+  'because', 'when', 'while', 'where', 'after', 'before', 'as', 'if', 'though', 'although', 'until', 'since', 'then', 'in', 'on',
+  'at', 'into', 'onto', 'from', 'over', 'under', 'through', 'about', 'like', 'for', 'to']);
+const NO_SPLIT_AFTER = new Set(['the', 'a', 'an', 'of', 'to', 'in', 'on', 'at', 'for', 'with', 'by', 'from', 'my', 'your', 'his',
+  'her', 'its', 'our', 'their', 'this', 'these', 'those', 'some', 'any', 'no', 'very', 'so', 'and', 'but', 'or', "i'm", 'i', 'you',
+  'he', 'she', 'we', 'they', 'it', 'is', 'was', 'are', 'were', 'be', 'been', 'have', 'has', 'had', 'will', 'would', 'can', 'could',
+  'not', "don't", "didn't", 'just', 'than', 'as']);
+
+export function splitForSynth(text, maxWords = 8) {
+  const words = (s) => s.split(/\s+/).filter(Boolean);
+  const out = [];
+  for (const part of text.split(/(?<=[,;:—–])\s+/)) {
+    const w = words(part);
+    let i = 0;
+    while (i < w.length) {
+      if (w.length - i <= maxWords) { out.push(w.slice(i).join(' ')); break; }
+      // где резать: лучше перед союзом/предлогом или после знака; нельзя — сразу после артикля/предлога
+      let best = i + maxWords, bestScore = -1e9;
+      for (let e = i + 3; e <= Math.min(i + maxWords, w.length - 2); e++) {
+        const next = w[e].toLowerCase().replace(/[^a-z']/g, '');
+        const prev = w[e - 1].toLowerCase().replace(/[^a-z']/g, '');
+        let score = (e - i) * 0.5;                                   // длиннее — меньше склеек
+        if (SPLIT_BEFORE.has(next)) score += 6;
+        if (/[.!?"”)]$/.test(w[e - 1])) score += 8;
+        if (NO_SPLIT_AFTER.has(prev)) score -= 20;
+        if (score > bestScore) { bestScore = score; best = e; }
+      }
+      out.push(w.slice(i, best).join(' '));
+      i = best;
+    }
+  }
+  // слишком короткие куски (1–2 слова) приклеиваем к соседу, если не выйдем за предел
+  const merged = [];
+  for (const p of out) {
+    const last = merged[merged.length - 1];
+    if (last && (words(p).length < 3 || words(last).length < 3) && words(last).length + words(p).length <= maxWords + 2) merged[merged.length - 1] = `${last} ${p}`;
+    else merged.push(p);
+  }
+  return merged.length ? merged : [text];
+}
+
 /** Лежит ли модель уже на телефоне (тогда «Загрузить» — без интернета, секунд 10–20). */
 export async function modelCached() {
   try {
@@ -309,7 +352,14 @@ export class SupertonicVoice {
         const helper = await import('./vendor-supertonic/helper.js');
         stLog(`синтез: ${text.slice(0, 24)}`);
         const t0 = performance.now();
-        const { wav } = await this.tts.call(text, 'en', this.style, this.steps, 1.05 * this.rate, 0.25);
+        // на iPhone — кусками до 8 слов (меньше памяти видеокарты), потом склеиваем с короткой паузой
+        const pieces = isMobileSafari() ? splitForSynth(text, 8) : [text];
+        const parts = [];
+        for (const piece of pieces) parts.push((await this.tts.call(piece, 'en', this.style, this.steps, 1.05 * this.rate, 0.25)).wav);
+        const gap = Math.round(0.12 * this.tts.sampleRate);
+        const wav = new Float32Array(parts.reduce((n, p) => n + p.length, 0) + gap * (parts.length - 1));
+        let off = 0;
+        parts.forEach((p, i) => { wav.set(p, off); off += p.length + (i < parts.length - 1 ? gap : 0); });
         stLog(`синтез: готово за ${((performance.now() - t0) / 1000).toFixed(1)} с`);
         const blob = new Blob([helper.writeWavFile(wav, this.tts.sampleRate)], { type: 'audio/wav' });
         return URL.createObjectURL(blob);
