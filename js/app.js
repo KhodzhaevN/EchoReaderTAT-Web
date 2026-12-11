@@ -6,7 +6,7 @@ import { LANGS, lookupWord, translateText } from './translate.js';
 import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice, deleteModelCache, modelCacheInfo, modelCached, stLogRead } from './tts.js';
 import { SAMPLE } from './sample.js';
 
-export const VERSION = '0.1.6';
+export const VERSION = '0.1.7';
 
 // ---------- иконки ----------
 const ICONS = {
@@ -412,7 +412,9 @@ class Reader {
       const eng = engine();
       const text = this.text();
       try {
-        const speaking = eng.speak(text);      // сначала текущая фраза…
+        const speaking = eng.speak(text, (busy) => {   // сначала текущая фраза…
+          if (gen === this.gen) this.status(busy ? 'Готовлю фразу…' : '');
+        });
         eng.prefetch(this.nextText());         // …потом заготовка следующей (встаёт в очередь за ней)
         await speaking;
       } catch (e) {
@@ -896,7 +898,18 @@ function init() {
     });
   }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    // новая версия приложения скачалась — перезагружаемся сразу (кроме момента, когда идёт чтение вслух),
+    // чтобы не работать на старой версии до следующего запуска
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloading) return;
+      if (current?.playing) { toast('Вышло обновление — перезапустите приложение после чтения', 5000); return; }
+      reloading = true;
+      location.reload();
+    });
     navigator.serviceWorker.register('sw.js').then((reg) => {
+      reg.update().catch(() => {});
       reg.addEventListener('updatefound', () => {
         const w = reg.installing;
         w?.addEventListener('statechange', () => {

@@ -329,15 +329,30 @@ export class SupertonicVoice {
 
   prefetch(text) { if (text && this.tts) this._synth(text).catch(() => {}); }
 
-  async speak(text) {
-    const url = await this._synth(text);
+  async speak(text, onSynth = () => {}) {
+    onSynth(true);
+    let timer = 0;
+    const url = await Promise.race([
+      this._synth(text),
+      new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('Supertonic не успел подготовить фразу за 30 с')), 30000); }),
+    ]).finally(() => { clearTimeout(timer); onSynth(false); });
     const el = this._audioEl();
     return new Promise((resolve, reject) => {
+      let watchdog = 0;
       const done = () => { cleanup(); this._stopResolve = null; resolve(); };
-      const fail = () => { cleanup(); this._stopResolve = null; reject(new Error('iPhone не дал воспроизвести звук — нажмите ▶ ещё раз')); };
-      const cleanup = () => { el.removeEventListener('ended', done); el.removeEventListener('error', fail); };
+      const fail = () => { cleanup(); this._stopResolve = null; reject(new Error('Браузер не дал воспроизвести звук — нажмите ▶ ещё раз')); };
+      // подстраховка: если «закончилось» так и не пришло (бывает в фоне), идём дальше по длительности звука
+      const arm = () => { clearTimeout(watchdog); if (isFinite(el.duration)) watchdog = setTimeout(done, (el.duration + 2) * 1000 / (el.playbackRate || 1)); };
+      const onPause = () => { if (el.ended || (isFinite(el.duration) && el.currentTime >= el.duration - 0.05)) done(); };
+      const cleanup = () => {
+        clearTimeout(watchdog);
+        el.removeEventListener('ended', done); el.removeEventListener('error', fail);
+        el.removeEventListener('pause', onPause); el.removeEventListener('loadedmetadata', arm);
+      };
       el.addEventListener('ended', done);
       el.addEventListener('error', fail);
+      el.addEventListener('pause', onPause);
+      el.addEventListener('loadedmetadata', arm);
       this._stopResolve = done;
       el.src = url;
       el.currentTime = 0;
