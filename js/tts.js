@@ -74,8 +74,59 @@ export function stLog(msg) {
   try {
     const a = JSON.parse(localStorage.getItem('er.stLog') || '[]');
     a.push(`${new Date().toTimeString().slice(0, 8)} ${msg}`);
-    localStorage.setItem('er.stLog', JSON.stringify(a.slice(-14)));
+    localStorage.setItem('er.stLog', JSON.stringify(a.slice(-60)));
+    self.dispatchEvent?.(new Event('er-stlog'));
   } catch (_) { /* журнал не обязателен */ }
+}
+export function stLogClear() { try { localStorage.removeItem('er.stLog'); } catch (_) { /* нет журнала */ } }
+
+// ---------- счётчики памяти для журнала ----------
+// Safari на iPhone не показывает память страницы, поэтому считаем сами: буферы видеокарты (их создаёт движок)
+// и память WebAssembly. Перехватчики ставятся до загрузки движка и только считают, ничего не меняют.
+const probe = { installed: false, gpuLive: 0, gpuCreated: 0, gpuCount: 0, wasm: [], loadedAt: 0 };
+const mb = (n) => Math.round(n / 1048576);
+export function installProbes() {
+  if (probe.installed) return;
+  probe.installed = true;
+  try {
+    const OrigMem = WebAssembly.Memory;
+    const Wrapped = function (desc) { const m = new OrigMem(desc); probe.wasm.push(m); return m; };
+    Wrapped.prototype = OrigMem.prototype;
+    WebAssembly.Memory = Wrapped;
+    const grab = (r) => {
+      const inst = r && (r.instance || r);
+      for (const x of Object.values(inst?.exports || {})) if (x instanceof OrigMem && !probe.wasm.includes(x)) probe.wasm.push(x);
+      return r;
+    };
+    const oi = WebAssembly.instantiate;
+    WebAssembly.instantiate = function (...a) { return oi.apply(WebAssembly, a).then(grab); };
+    if (WebAssembly.instantiateStreaming) {
+      const os = WebAssembly.instantiateStreaming;
+      WebAssembly.instantiateStreaming = function (...a) { return os.apply(WebAssembly, a).then(grab); };
+    }
+  } catch (_) { /* без счётчика WASM */ }
+  try {
+    if (self.GPUDevice && self.GPUBuffer) {
+      const sizes = new WeakMap();
+      const oc = GPUDevice.prototype.createBuffer;
+      GPUDevice.prototype.createBuffer = function (d) {
+        const b = oc.call(this, d);
+        sizes.set(b, d.size); probe.gpuLive += d.size; probe.gpuCreated += d.size; probe.gpuCount += 1;
+        return b;
+      };
+      const od = GPUBuffer.prototype.destroy;
+      GPUBuffer.prototype.destroy = function () {
+        const s = sizes.get(this);
+        if (s) { probe.gpuLive -= s; probe.gpuCount -= 1; sizes.delete(this); }
+        return od.call(this);
+      };
+    }
+  } catch (_) { /* без счётчика видеокарты */ }
+}
+export function memLine() {
+  const wasm = probe.wasm.reduce((n, m) => { try { return n + m.buffer.byteLength; } catch (_) { return n; } }, 0);
+  const since = probe.loadedAt ? ` · ${Math.round((performance.now() - probe.loadedAt) / 1000)} с` : '';
+  return `[GPU ${mb(probe.gpuLive)} МБ/${probe.gpuCount} · создано ${mb(probe.gpuCreated)} · WASM ${mb(wasm)}${since}]`;
 }
 export function stLogRead() {
   try { return JSON.parse(localStorage.getItem('er.stLog') || '[]'); } catch (_) { return []; }
@@ -118,6 +169,9 @@ async function modelFileUrl(url, onDownload) {
     await cache.put(url, net);
     hit = await cache.match(url);
   }
+  // Если приложением управляет фоновая часть (service worker), она отдаёт файл движку прямо из кэша —
+  // без лишней копии в памяти страницы (с blob: Safari держит файл в памяти ещё раз).
+  if (navigator.serviceWorker?.controller) return { url, done: () => {} };
   const blobUrl = URL.createObjectURL(await hit.blob());
   return { url: blobUrl, done: () => URL.revokeObjectURL(blobUrl) };
 }
@@ -156,7 +210,7 @@ async function loadModel(helper, ort, dir, options, progress, external = false) 
       sessions.push(await ort.InferenceSession.create(bytes, options));
     }
     bytes = null;
-    stLog(`${file}: готов`);
+    stLog(`${file}: готов ${memLine()}`);
     await new Promise((r) => setTimeout(r, 50));   // дать браузеру освободить память перед следующей частью
   }
   const indexer = await modelJson(`${dir}/unicode_indexer.json`);
@@ -277,12 +331,13 @@ export class SupertonicVoice {
         const helper = await import('./vendor-supertonic/helper.js');
         if (!this.tts) {
           progress('Загружаю движок…');
+          installProbes();
           const ort = await import(/* @vite-ignore */ ORT_URL);
           ort.env.wasm.wasmPaths = ORT_WASM;
           ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
           helper.setOrt(ort);
           this.ort = ort;
-          stLog('загрузка: начало');
+          stLog(`загрузка: начало ${memLine()}`);
           const mobile = isMobileSafari();
           let res = null;
           let lastErr = null;
@@ -305,7 +360,11 @@ export class SupertonicVoice {
             this.backend = 'WASM';
           }
           this.tts = res.textToSpeech;
-          stLog(`загрузка: готово (${this.backend})`);
+          probe.loadedAt = performance.now();
+          stLog(`загрузка: готово (${this.backend}) ${memLine()}`);
+          try {
+            ort.env.webgpu?.device?.lost?.then((info) => stLog(`видеокарта потеряна: ${info?.reason || ''} ${info?.message || ''}`));
+          } catch (_) { /* не во всех версиях */ }
         }
         if (this.styleName !== this.voice) {
           progress('Загружаю голос…');
@@ -360,7 +419,7 @@ export class SupertonicVoice {
         const wav = new Float32Array(parts.reduce((n, p) => n + p.length, 0) + gap * (parts.length - 1));
         let off = 0;
         parts.forEach((p, i) => { wav.set(p, off); off += p.length + (i < parts.length - 1 ? gap : 0); });
-        stLog(`синтез: готово за ${((performance.now() - t0) / 1000).toFixed(1)} с`);
+        stLog(`синтез: готово за ${((performance.now() - t0) / 1000).toFixed(1)} с ${memLine()}`);
         const blob = new Blob([helper.writeWavFile(wav, this.tts.sampleRate)], { type: 'audio/wav' });
         return URL.createObjectURL(blob);
       });
@@ -404,6 +463,7 @@ export class SupertonicVoice {
       el.addEventListener('pause', onPause);
       el.addEventListener('loadedmetadata', arm);
       this._stopResolve = done;
+      stLog(`звук: ${text.slice(0, 18)} ${memLine()}`);
       el.src = url;
       el.currentTime = 0;
       el.play().catch((e) => { if (this._stopResolve === done) { cleanup(); this._stopResolve = null; reject(new Error(e.name === 'NotAllowedError' ? 'iPhone не дал воспроизвести звук — нажмите ▶ ещё раз' : e.message)); } });
@@ -415,4 +475,46 @@ export class SupertonicVoice {
     if (this._stopResolve) { const r = this._stopResolve; this._stopResolve = null; r(); }
   }
 
+}
+
+
+// ---------- тест памяти (для отладки на iPhone) ----------
+const TEST_SENTENCES = [
+  'Nobody in the village expected the storm to arrive so early.',
+  'The fishermen had pulled their boats onto the sand by noon.',
+  'Mara climbed the narrow stairs of the lighthouse with a lamp in one hand.',
+  'She had found it that morning, hidden behind a loose brick in the kitchen wall.',
+  'If you are reading this, then the light has outlived me.',
+  'Keep it burning, and it will keep you honest.',
+  'She smiled at the strange advice.',
+  'At midnight, a small ship appeared between the waves.',
+  'Its sails were torn, and it was drifting towards the rocks.',
+  'Someone who believed I could learn, she answered.',
+];
+
+/** Загрузка → 20 с паузы → 10 фраз без звука → 8 раз звук. После каждого шага — строка в журнале со счётчиками.
+ *  Если страница упадёт, по последней строке видно, на каком шаге и при каком расходе памяти. */
+export async function memoryTest(st, progress = () => {}) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  stLogClear();
+  stLog(`ТЕСТ: старт · ${navigator.userAgent.match(/OS [\d_]+/)?.[0] || ''} ${memLine()}`);
+  progress('Тест: загружаю голос…');
+  await st.prepare((t) => { if (t) progress(`Тест: ${t}`); });
+  stLog(`ТЕСТ: голос загружен ${memLine()}`);
+  for (let i = 1; i <= 4; i++) {
+    progress(`Тест: пауза ${i * 5} из 20 с…`);
+    await sleep(5000);
+    stLog(`ТЕСТ: пауза ${i * 5} с ${memLine()}`);
+  }
+  for (let i = 0; i < TEST_SENTENCES.length; i++) {
+    progress(`Тест: синтез ${i + 1} из ${TEST_SENTENCES.length} (без звука)…`);
+    await st._synth(TEST_SENTENCES[i]);
+  }
+  stLog(`ТЕСТ: 10 фраз без звука — прошло ${memLine()}`);
+  for (let i = 1; i <= 8; i++) {
+    progress(`Тест: звук ${i} из 8…`);
+    await st.speak(TEST_SENTENCES[TEST_SENTENCES.length - 1 - ((i - 1) % 3)]);   // уже готовые — только звук
+  }
+  stLog(`ТЕСТ: пройден целиком ${memLine()}`);
+  progress('');
 }
