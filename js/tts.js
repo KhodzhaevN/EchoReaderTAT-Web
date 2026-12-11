@@ -203,7 +203,14 @@ async function loadModel(helper, ort, dir, options, progress, external = false) 
       const data = await modelFileUrl(`${dir}/${file}.onnx_data`, onDownload);
       stLog(`${file}: граф ${(bytes.length / 1e3).toFixed(0)} КБ + веса${fromNet ? ' (скачаны)' : ''}`);
       try {
-        sessions.push(await ort.InferenceSession.create(bytes, { ...options, externalData: [{ path: `${file}.onnx_data`, data: data.url }] }));
+        // гибрид для iPhone: на видеокарте — только vector_estimator, остальные части — на процессоре.
+        // Звук и видеокарта в Safari живут в одном служебном процессе: чем меньше модели на видеокарте,
+        // тем меньше шанс, что iOS убьёт его, когда заиграет звук (замеры: ~150 МБ вместо ~230 МБ).
+        const opts = options.hybrid && file !== 'vector_estimator'
+          ? { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }
+          : options;
+        const { hybrid: _h, ...sessOpts } = opts;
+        sessions.push(await ort.InferenceSession.create(bytes, { ...sessOpts, externalData: [{ path: `${file}.onnx_data`, data: data.url }] }));
       } finally { data.done(); }
     } else {
       stLog(`${file}: ${(bytes.length / 1e6).toFixed(0)} МБ${fromNet ? ' (скачан)' : ''}`);
@@ -347,8 +354,8 @@ export class SupertonicVoice {
             const dir = mobile ? SUPERTONIC_FP16 : `${SUPERTONIC_REPO}/onnx`;
             try {
               res = await loadModel(helper, ort, dir, { executionProviders: ['webgpu'], ...LOW_MEM,
-                ...(mobile ? { graphOptimizationLevel: 'disabled' } : {}) }, progress, mobile);
-              this.backend = mobile ? 'WebGPU, fp16' : 'WebGPU';
+                ...(mobile ? { graphOptimizationLevel: 'disabled', hybrid: true } : {}) }, progress, mobile);
+              this.backend = mobile ? 'видеокарта + процессор, fp16' : 'WebGPU';
             } catch (e) { lastErr = e; res = null; stLog(`ошибка: ${e?.message || e}`); }
           }
           if (!res) {
