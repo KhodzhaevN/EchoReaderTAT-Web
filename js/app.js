@@ -6,7 +6,7 @@ import { LANGS, lookupWord, translateText } from './translate.js';
 import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice, TTS_VERSION, audioTest, deleteModelCache, memoryTest, modelCacheInfo, modelCached, stLog, stLogRead } from './tts.js';
 import { SAMPLE } from './sample.js';
 
-export const VERSION = '0.2.5';
+export const VERSION = '0.2.6';
 
 // ---------- иконки ----------
 const ICONS = {
@@ -375,12 +375,12 @@ class Reader {
     return true;
   }
 
-  nextText() {
+  nextTexts(n) {
     const save = this.pos;
-    const ok = this.step(1);
-    const t = ok ? this.text() : '';
+    const out = [];
+    for (let i = 0; i < n && this.step(1); i++) out.push(this.text());
     this.pos = save;
-    return t;
+    return out;
   }
 
   // ----- чтение вслух -----
@@ -416,10 +416,13 @@ class Reader {
       const eng = engine();
       const text = this.text();
       try {
+        const [next1, next2] = this.nextTexts(2);
+        eng.want([text, next1, next2]);        // остальные заготовки (после перехода по книге) пропускаются
         const speaking = eng.speak(text, (busy) => {   // сначала текущая фраза…
           if (gen === this.gen) this.status(busy ? 'Готовлю фразу…' : '');
         });
-        eng.prefetch(this.nextText());         // …потом заготовка следующей (встаёт в очередь за ней)
+        eng.prefetch(next1);                   // …потом две следующие (встают в очередь за ней)
+        eng.prefetch(next2);
         await speaking;
       } catch (e) {
         if (gen !== this.gen) return;

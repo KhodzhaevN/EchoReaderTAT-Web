@@ -55,6 +55,7 @@ export class SystemVoice {
   }
 
   prefetch() { /* синтез мгновенный */ }
+  want() { /* не нужно */ }
 }
 
 // ---------- Supertonic ----------
@@ -70,7 +71,7 @@ const SUPERTONIC_FP16 = new URL('../models/supertonic3-fp16', import.meta.url).h
 const LOW_MEM = { graphOptimizationLevel: 'basic', enableCpuMemArena: false, enableMemPattern: false };
 
 // Версия этого файла: app.js сверяет её со своей — если браузер подсунул старый tts.js из кэша, приложение обновится.
-export const TTS_VERSION = '0.2.5';
+export const TTS_VERSION = '0.2.6';
 
 // Журнал шагов загрузки Supertonic: если iOS закроет страницу, при следующем запуске видно, где это случилось.
 export function stLog(msg) {
@@ -255,6 +256,21 @@ export async function deleteModelCache() {
   localStorage.removeItem('er.stLog');
 }
 
+/** Обрезать тишину по краям фразы: модель оставляет её с обеих сторон, и между фразами она складывается
+ *  в долгую паузу. Оставляем короткий вдох в начале и ровную паузу в конце. */
+export function trimSilence(wav, sr, lead = 0.03, tail = 0.1) {
+  let peak = 0;
+  for (let i = 0; i < wav.length; i++) { const a = Math.abs(wav[i]); if (a > peak) peak = a; }
+  if (peak === 0) return wav;
+  const thr = Math.max(0.004, peak * 0.02);
+  let a = 0, b = wav.length - 1;
+  while (a < wav.length && Math.abs(wav[a]) < thr) a++;
+  while (b > a && Math.abs(wav[b]) < thr) b--;
+  const start = Math.max(0, a - Math.round(lead * sr));
+  const end = Math.min(wav.length, b + 1 + Math.round(tail * sr));
+  return wav.subarray(start, end);
+}
+
 /** Длинное предложение → куски до maxWords слов: сперва по запятым и тире, длинные куски — поровну.
  *  Рабочая память видеокарты растёт с длиной куска (3 слова — +27 МБ, 17+ — +70 МБ), а на iPhone её впритык. */
 const SPLIT_BEFORE = new Set(['and', 'but', 'or', 'nor', 'so', 'yet', 'with', 'without', 'which', 'who', 'whom', 'whose', 'that',
@@ -332,6 +348,7 @@ export class SupertonicVoice {
     this._stopResolve = null;
     this._queue = Promise.resolve();   // синтез строго по одной фразе: две сразу на iPhone не помещаются
     this.audioMode = 'element';        // 'element' — <audio>, 'webaudio' — Web Audio
+    this._wanted = new Set();
     this.device = 'cpu';               // iPhone: 'cpu' | 'hybrid' | 'gpu' — где считать голос (видеокарта + звук роняют Safari)
   }
 
@@ -423,11 +440,15 @@ export class SupertonicVoice {
     if (p) p.then(() => { this._unlocked = true; }).catch(() => {});
   }
 
-  _synth(text) {
+  /** Какие фразы сейчас нужны (текущая и две следующие): заготовки остальных пропускаются. */
+  want(list) { this._wanted = new Set(list.filter(Boolean)); }
+
+  _synth(text, optional = false) {
     const key = `${this.voice}|${this.rate}|${this.steps}|${text}`;
     if (!this._cache.has(key)) {
       // в очередь: следующая фраза начнёт считаться только после предыдущей
       const p = this._queue.then(async () => {
+        if (optional && !this._wanted.has(text)) throw new Error('пропущено');
         await this.prepare();
         const helper = await import('./vendor-supertonic/helper.js');
         stLog(`синтез: ${text.slice(0, 24)}`);
@@ -435,9 +456,14 @@ export class SupertonicVoice {
         // на iPhone — кусками до 8 слов (меньше памяти видеокарты), потом склеиваем с короткой паузой
         const pieces = isMobileSafari() ? splitForSynth(text, 8) : [text];
         const parts = [];
-        for (const piece of pieces) parts.push((await this.tts.call(piece, 'en', this.style, this.steps, 1.05 * this.rate, 0.25)).wav);
-        const gap = Math.round(0.12 * this.tts.sampleRate);
-        const wav = new Float32Array(parts.reduce((n, p) => n + p.length, 0) + gap * (parts.length - 1));
+        const sr = this.tts.sampleRate;
+        for (const piece of pieces) {
+          if (optional && !this._wanted.has(text)) throw new Error('пропущено');   // уже не нужна (перешли в другое место)
+          parts.push(trimSilence(Float32Array.from((await this.tts.call(piece, 'en', this.style, this.steps, 1.05 * this.rate, 0.25)).wav), sr));
+        }
+        // между кусками одной фразы — короткая пауза, в конце фразы — ровная пауза перед следующей
+        const gap = Math.round(0.1 * sr), end = Math.round(0.22 * sr);
+        const wav = new Float32Array(parts.reduce((n, p) => n + p.length, 0) + gap * (parts.length - 1) + end);
         let off = 0;
         parts.forEach((p, i) => { wav.set(p, off); off += p.length + (i < parts.length - 1 ? gap : 0); });
         stLog(`синтез: готово за ${((performance.now() - t0) / 1000).toFixed(1)} с ${memLine()}`);
@@ -457,7 +483,7 @@ export class SupertonicVoice {
     return this._cache.get(key);
   }
 
-  prefetch(text) { if (text && this.tts) this._synth(text).catch(() => {}); }
+  prefetch(text) { if (text && this.tts) this._synth(text, true).catch(() => {}); }
 
   async speak(text, onSynth = () => {}) {
     onSynth(true);
