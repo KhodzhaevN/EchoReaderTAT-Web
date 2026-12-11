@@ -1,5 +1,5 @@
 // Офлайн-режим: оболочка приложения — из кэша; голос Supertonic и движок ONNX — кэшируются при первой загрузке.
-const VERSION = 'er-0.1.2';
+const VERSION = 'er-0.1.3';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './js/app.js', './js/db.js', './js/text.js', './js/parsers.js', './js/translate.js', './js/tts.js', './js/sample.js',
@@ -20,9 +20,10 @@ self.addEventListener('activate', (e) => {
   })());
 });
 
+// Модель Supertonic приложение сохраняет само (по частям, прямо на диск) — здесь её не трогаем,
+// иначе копия на 100+ МБ на время записи висит в памяти и iOS закрывает страницу.
 function isHeavy(url) {
-  return url.hostname === 'huggingface.co' || url.hostname.endsWith('.hf.co') || url.hostname.endsWith('huggingface.co')
-    || (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('onnxruntime-web'));
+  return url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('onnxruntime-web');
 }
 
 self.addEventListener('fetch', (e) => {

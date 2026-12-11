@@ -66,6 +66,86 @@ const SUPERTONIC_FP16 = 'https://huggingface.co/Kyumdroid/supertonic-3-quant/res
 // Экономный режим загрузки: меньше промежуточных копий модели в памяти — iOS закрывает «тяжёлые» вкладки.
 const LOW_MEM = { graphOptimizationLevel: 'basic', enableCpuMemArena: false, enableMemPattern: false };
 
+// Журнал шагов загрузки Supertonic: если iOS закроет страницу, при следующем запуске видно, где это случилось.
+export function stLog(msg) {
+  try {
+    const a = JSON.parse(localStorage.getItem('er.stLog') || '[]');
+    a.push(`${new Date().toTimeString().slice(0, 8)} ${msg}`);
+    localStorage.setItem('er.stLog', JSON.stringify(a.slice(-14)));
+  } catch (_) { /* журнал не обязателен */ }
+}
+export function stLogRead() {
+  try { return JSON.parse(localStorage.getItem('er.stLog') || '[]'); } catch (_) { return []; }
+}
+
+const MODEL_CACHE = 'er-models';
+
+/** Файл модели: из кэша телефона, а если его там нет — скачать прямо в кэш (поток пишется на диск,
+ *  не задерживаясь в памяти), и только потом прочитать. В памяти одновременно — одна часть модели. */
+async function modelBytes(url, onDownload) {
+  let cache = null;
+  try { cache = await caches.open(MODEL_CACHE); } catch (_) { cache = null; }
+  if (cache) {
+    let hit = await cache.match(url);
+    if (!hit) {
+      onDownload();
+      const net = await fetch(url);
+      if (!net.ok) throw new Error(`HTTP ${net.status}`);
+      await cache.put(url, net);
+      hit = await cache.match(url);
+    }
+    if (hit) return new Uint8Array(await hit.arrayBuffer());
+  }
+  onDownload();
+  const net = await fetch(url);
+  if (!net.ok) throw new Error(`HTTP ${net.status}`);
+  return new Uint8Array(await net.arrayBuffer());
+}
+
+async function modelJson(url) {
+  return JSON.parse(new TextDecoder().decode(await modelBytes(url, () => {})));
+}
+
+/** Как loadTextToSpeech из примера Supertonic, но каждая часть модели читается из кэша по очереди
+ *  и её байты сразу отпускаются. */
+async function loadModel(helper, ort, dir, options, progress) {
+  const cfgs = await modelJson(`${dir}/tts.json`);
+  const parts = [['duration_predictor', 'длительность'], ['text_encoder', 'текст'], ['vector_estimator', 'голос'], ['vocoder', 'звук']];
+  const sessions = [];
+  for (let i = 0; i < parts.length; i++) {
+    const [file, title] = parts[i];
+    let fromNet = false;
+    progress(`Готовлю голос: часть ${i + 1} из 4 (${title})…`);
+    let bytes = await modelBytes(`${dir}/${file}.onnx`, () => {
+      fromNet = true;
+      progress(`Скачиваю голос: часть ${i + 1} из 4 (${title})…`);
+    });
+    stLog(`${file}: ${(bytes.length / 1e6).toFixed(0)} МБ${fromNet ? ' (скачан)' : ''}`);
+    sessions.push(await ort.InferenceSession.create(bytes, options));
+    bytes = null;
+    stLog(`${file}: готов`);
+    await new Promise((r) => setTimeout(r, 50));   // дать браузеру освободить память перед следующей частью
+  }
+  const indexer = await modelJson(`${dir}/unicode_indexer.json`);
+  const tts = new helper.TextToSpeech(cfgs, new helper.UnicodeProcessor(indexer), ...sessions);
+  return { textToSpeech: tts, cfgs };
+}
+
+async function loadStyle(ort, url) {
+  const j = await modelJson(url);
+  const t = (o) => new ort.Tensor('float32', Float32Array.from(o.data.flat(Infinity)), o.dims);
+  return { ttl: t(j.style_ttl), dp: t(j.style_dp) };
+}
+
+/** Лежит ли модель уже на телефоне (тогда «Загрузить» — без интернета, секунд 10–20). */
+export async function modelCached() {
+  try {
+    const cache = await caches.open(MODEL_CACHE);
+    const dir = isMobileSafari() ? SUPERTONIC_FP16 : `${SUPERTONIC_REPO}/onnx`;
+    return !!(await cache.match(`${dir}/vector_estimator.onnx`));
+  } catch (_) { return false; }
+}
+
 export function isMobileSafari() {
   return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
@@ -103,7 +183,8 @@ export class SupertonicVoice {
           ort.env.wasm.wasmPaths = ORT_WASM;
           ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
           helper.setOrt(ort);
-          const report = (name, i, n) => progress(`Скачиваю голос: часть ${i} из ${n} (${name})…`);
+          this.ort = ort;
+          stLog('загрузка: начало');
           const mobile = isMobileSafari();
           let res = null;
           let lastErr = null;
@@ -111,9 +192,9 @@ export class SupertonicVoice {
             // на телефоне — облегчённая модель на видеокарте; на компьютере — полная
             const dir = mobile ? SUPERTONIC_FP16 : `${SUPERTONIC_REPO}/onnx`;
             try {
-              res = await helper.loadTextToSpeech(dir, { executionProviders: ['webgpu'], ...LOW_MEM }, report);
+              res = await loadModel(helper, ort, dir, { executionProviders: ['webgpu'], ...LOW_MEM }, progress);
               this.backend = mobile ? 'WebGPU, fp16' : 'WebGPU';
-            } catch (e) { lastErr = e; res = null; }
+            } catch (e) { lastErr = e; res = null; stLog(`ошибка: ${e?.message || e}`); }
           }
           if (!res) {
             if (mobile) {
@@ -121,14 +202,15 @@ export class SupertonicVoice {
                 ? `видеокарта не справилась (${lastErr?.message || 'ошибка'})`
                 : 'на этом iPhone нет WebGPU — нужна свежая iOS. Полная модель на процессоре не помещается в память Safari');
             }
-            res = await helper.loadTextToSpeech(`${SUPERTONIC_REPO}/onnx`, { executionProviders: ['wasm'], ...LOW_MEM }, report);
+            res = await loadModel(helper, ort, `${SUPERTONIC_REPO}/onnx`, { executionProviders: ['wasm'], ...LOW_MEM }, progress);
             this.backend = 'WASM';
           }
           this.tts = res.textToSpeech;
+          stLog(`загрузка: готово (${this.backend})`);
         }
         if (this.styleName !== this.voice) {
           progress('Загружаю голос…');
-          this.style = await helper.loadVoiceStyle([`${SUPERTONIC_REPO}/voice_styles/${this.voice}.json`]);
+          this.style = await loadStyle(this.ort, `${SUPERTONIC_REPO}/voice_styles/${this.voice}.json`);
           this.styleName = this.voice;
           this._cache.clear();
         }
@@ -166,7 +248,9 @@ export class SupertonicVoice {
       const p = (async () => {
         await this.prepare();
         const helper = await import('./vendor-supertonic/helper.js');
+        stLog(`синтез: ${text.slice(0, 24)}`);
         const { wav } = await this.tts.call(text, 'en', this.style, this.steps, 1.05 * this.rate, 0.25);
+        stLog('синтез: готово');
         const blob = new Blob([helper.writeWavFile(wav, this.tts.sampleRate)], { type: 'audio/wav' });
         return URL.createObjectURL(blob);
       })();

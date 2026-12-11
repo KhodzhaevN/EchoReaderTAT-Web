@@ -3,10 +3,10 @@ import * as db from './db.js';
 import { parseFile } from './parsers.js';
 import { buildParagraphs, countWords, normWord, wordAt } from './text.js';
 import { LANGS, lookupWord, translateText } from './translate.js';
-import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice } from './tts.js';
+import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice, modelCached, stLogRead } from './tts.js';
 import { SAMPLE } from './sample.js';
 
-export const VERSION = '0.1.2';
+export const VERSION = '0.1.3';
 
 // ---------- иконки ----------
 const ICONS = {
@@ -736,6 +736,8 @@ async function renderSettings() {
   document.body.classList.remove('reader-mode');
   const voices = await SystemVoice.voices();
   const st = engines.supertonic;
+  const cached = !st.tts && settings.engine === 'supertonic' ? await modelCached() : false;
+  const log = stLogRead();
   const seg = (name, opts) => `<div class="seg" data-seg="${name}">${opts.map(([v, l]) => `<button data-v="${v}" class="${String(settings[name]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   const sw = (name) => `<label class="switch"><input type="checkbox" data-sw="${name}" ${settings[name] ? 'checked' : ''}><span></span></label>`;
   app().innerHTML = `<div class="screen">
@@ -750,8 +752,10 @@ async function renderSettings() {
         <select id="stv">${Object.entries(SUPERTONIC_VOICES).map(([k, l]) => `<option value="${k}" ${k === settings.stVoice ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="field" ${settings.engine === 'supertonic' ? '' : 'hidden'}><div class="lbl">Модель Supertonic<small class="st-status" id="st-status">${st.tts ? `Готова (${st.backend})` : stCrashed
           ? 'Прошлая загрузка не поместилась в память и закрыла страницу. Можно попробовать ещё раз — закройте другие вкладки и приложения.'
-          : 'Не загружена. На iPhone — облегчённая версия (~190 МБ), лучше по Wi-Fi; потом работает без интернета.'}</small></div>
-        <button class="btn small" id="st-load">${st.tts ? 'Проверить' : 'Скачать'}</button></div>
+          : cached ? 'Скачана. После каждого запуска приложения её нужно загрузить в память — секунд 10–20, без интернета.'
+            : 'Не скачана. На iPhone — облегчённая версия (~190 МБ), лучше по Wi-Fi; потом работает без интернета.'}</small>
+          ${log.length && !st.tts ? `<details style="margin-top:6px"><summary style="font-size:13px;color:var(--dim)">Журнал загрузки</summary><pre style="font-size:11px;white-space:pre-wrap;color:var(--dim);margin:6px 0 0">${esc(log.join('\n'))}</pre></details>` : ''}</div>
+        <button class="btn small" id="st-load">${st.tts ? 'Проверить' : cached ? 'Загрузить' : 'Скачать'}</button></div>
       <div class="field stack" ${settings.engine === 'supertonic' ? '' : 'hidden'}><div class="lbl">Качество Supertonic<small>Больше шагов — чище звук, но дольше подготовка фразы.</small></div>
         ${seg('stSteps', [[3, 'Быстро'], [5, 'Норма'], [8, 'Лучше']])}</div>
       <div class="field"><div class="lbl">Скорость чтения</div>${seg('rate', [[0.8, '0.8'], [0.9, '0.9'], [1, '1'], [1.1, '1.1'], [1.25, '1.25']])}</div>
