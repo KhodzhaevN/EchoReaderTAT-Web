@@ -1,0 +1,20 @@
+{
+  "name": "EchoReader — читалка для английского",
+  "short_name": "EchoReader",
+  "description": "Читайте и слушайте книги на английском, переводите слова и фразы, собирайте словарь.",
+  "lang": "ru",
+  "start_url": "./#/library",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#121418",
+  "theme_color": "#121418",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "file_handlers": [
+    { "action": "./#/library", "accept": { "application/epub+zip": [".epub"], "application/pdf": [".pdf"], "text/plain": [".txt"], "application/x-fictionbook+xml": [".fb2"] } }
+  ]
+}

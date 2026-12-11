@@ -1,0 +1,55 @@
+// Офлайн-режим: оболочка приложения — из кэша; голос Supertonic и движок ONNX — кэшируются при первой загрузке.
+const VERSION = 'er-0.1.0';
+const SHELL = [
+  './', './index.html', './styles.css', './manifest.webmanifest',
+  './js/app.js', './js/db.js', './js/text.js', './js/parsers.js', './js/translate.js', './js/tts.js', './js/sample.js',
+  './js/vendor-supertonic/helper.js',
+  './vendor/jszip.min.js', './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs',
+  './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
+];
+const HEAVY = 'er-models';   // отдельный кэш: не стирается при обновлении приложения
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil((async () => {
+    for (const k of await caches.keys()) if (k !== VERSION && k !== HEAVY) await caches.delete(k);
+    await self.clients.claim();
+  })());
+});
+
+function isHeavy(url) {
+  return url.hostname === 'huggingface.co' || url.hostname.endsWith('.hf.co') || url.hostname.endsWith('huggingface.co')
+    || (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('onnxruntime-web'));
+}
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (isHeavy(url)) {
+    e.respondWith((async () => {
+      const cache = await caches.open(HEAVY);
+      const hit = await cache.match(req.url);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res.ok) cache.put(req.url, res.clone()).catch(() => {});
+      return res;
+    })());
+    return;
+  }
+  if (url.origin !== self.location.origin) return;   // переводчики и словарь — всегда из сети
+  e.respondWith((async () => {
+    const cache = await caches.open(VERSION);
+    const hit = await cache.match(req, { ignoreSearch: true });
+    const net = fetch(req).then((res) => {
+      if (res.ok && res.type === 'basic') cache.put(req, res.clone()).catch(() => {});
+      return res;
+    }).catch(() => null);
+    if (hit) { e.waitUntil(net); return hit; }       // быстро из кэша, обновление — в фоне
+    const res = await net;
+    return res || (req.mode === 'navigate' ? cache.match('./index.html') : Response.error());
+  })());
+});

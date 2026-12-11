@@ -1,0 +1,174 @@
+// Озвучка: встроенные голоса iPhone (speechSynthesis) или Supertonic в браузере (onnxruntime-web).
+// Оба движка говорят одно предложение за раз: так работают подсветка, повтор фразы и «следующая/предыдущая».
+
+// ---------- встроенные голоса ----------
+export class SystemVoice {
+  constructor() {
+    this.name = 'system';
+    this.voiceURI = '';
+    this.rate = 1;
+    this._cancel = null;
+  }
+
+  static available() { return 'speechSynthesis' in window; }
+
+  /** Английские голоса; лучшие (Enhanced/Premium, Siri) — первыми. */
+  static async voices() {
+    if (!SystemVoice.available()) return [];
+    let list = speechSynthesis.getVoices();
+    if (!list.length) {
+      await new Promise((r) => {
+        const done = () => r();
+        speechSynthesis.addEventListener('voiceschanged', done, { once: true });
+        setTimeout(done, 1500);
+      });
+      list = speechSynthesis.getVoices();
+    }
+    const score = (v) => (/premium|enhanced|siri|neural|natural/i.test(v.name) ? 0 : 1) + (v.lang === 'en-US' ? 0 : 0.5);
+    return list.filter((v) => /^en[-_]/i.test(v.lang) || v.lang === 'en').sort((a, b) => score(a) - score(b) || a.name.localeCompare(b.name));
+  }
+
+  async prepare() { /* ничего не нужно */ }
+
+  speak(text) {
+    return new Promise((resolve, reject) => {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'en-US';
+      const v = speechSynthesis.getVoices().find((x) => x.voiceURI === this.voiceURI);
+      if (v) { u.voice = v; u.lang = v.lang; }
+      u.rate = Math.max(0.5, Math.min(2, this.rate));
+      let settled = false;
+      const finish = (fn) => (arg) => { if (!settled) { settled = true; this._cancel = null; fn(arg); } };
+      u.onend = finish(resolve);
+      u.onerror = (e) => finish(e.error === 'interrupted' || e.error === 'canceled' ? resolve : reject)(e.error ? new Error(e.error) : e);
+      this._cancel = finish(resolve);
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+      // iOS иногда «засыпает» на длинных паузах — будим
+      if (speechSynthesis.paused) speechSynthesis.resume();
+    });
+  }
+
+  stop() {
+    if (this._cancel) this._cancel();
+    if (SystemVoice.available()) speechSynthesis.cancel();
+  }
+
+  prefetch() { /* синтез мгновенный */ }
+}
+
+// ---------- Supertonic ----------
+const ORT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.0/dist/ort.webgpu.min.mjs';
+const ORT_WASM = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.0/dist/';
+export const SUPERTONIC_REPO = 'https://huggingface.co/supertone-oss-archive/supertonic-3/resolve/aafc6e32416a594460b32413efc49d7fe4ce6d46';
+export const SUPERTONIC_VOICES = { M1: 'Мужской 1', M2: 'Мужской 2', M3: 'Мужской 3', M4: 'Мужской 4', M5: 'Мужской 5',
+  F1: 'Женский 1', F2: 'Женский 2', F3: 'Женский 3', F4: 'Женский 4', F5: 'Женский 5' };
+
+export class SupertonicVoice {
+  constructor() {
+    this.name = 'supertonic';
+    this.voice = 'F1';
+    this.rate = 1;
+    this.steps = 5;               // качество: 5 шагов — быстро на телефоне, 8 — как в демо
+    this.tts = null;
+    this.style = null;
+    this.styleName = '';
+    this.backend = '';
+    this.ctx = null;
+    this.source = null;
+    this._cache = new Map();     // текст → Promise<AudioBuffer>; заранее готовим следующее предложение
+    this._loading = null;
+    this._stopResolve = null;
+  }
+
+  /** Загрузить модель (один раз; браузер сохранит файлы в кэш). progress(text). */
+  prepare(progress = () => {}) {
+    if (this.tts && this.styleName === this.voice) return Promise.resolve();
+    if (!this._loading) {
+      this._loading = (async () => {
+        const helper = await import('./vendor-supertonic/helper.js');
+        if (!this.tts) {
+          progress('Загружаю движок…');
+          const ort = await import(/* @vite-ignore */ ORT_URL);
+          ort.env.wasm.wasmPaths = ORT_WASM;
+          ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+          helper.setOrt(ort);
+          const onnxDir = `${SUPERTONIC_REPO}/onnx`;
+          const report = (name, i, n) => progress(`Скачиваю голос: часть ${i} из ${n} (${name})…`);
+          let res;
+          if (navigator.gpu) {
+            try {
+              res = await helper.loadTextToSpeech(onnxDir, { executionProviders: ['webgpu'], graphOptimizationLevel: 'all' }, report);
+              this.backend = 'WebGPU';
+            } catch (_) { res = null; }
+          }
+          if (!res) {
+            res = await helper.loadTextToSpeech(onnxDir, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }, report);
+            this.backend = 'WASM';
+          }
+          this.tts = res.textToSpeech;
+        }
+        if (this.styleName !== this.voice) {
+          progress('Загружаю голос…');
+          this.style = await helper.loadVoiceStyle([`${SUPERTONIC_REPO}/voice_styles/${this.voice}.json`]);
+          this.styleName = this.voice;
+          this._cache.clear();
+        }
+        progress('');
+      })().finally(() => { this._loading = null; });
+    }
+    return this._loading;
+  }
+
+  _audioCtx() {
+    if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    return this.ctx;
+  }
+
+  /** Вызвать из обработчика нажатия: iOS разрешает звук только после жеста пользователя. */
+  unlock() { this._audioCtx(); }
+
+  _synth(text) {
+    const key = `${this.voice}|${this.rate}|${text}`;
+    if (!this._cache.has(key)) {
+      const p = (async () => {
+        await this.prepare();
+        const { wav } = await this.tts.call(text, 'en', this.style, this.steps, 1.05 * this.rate, 0.25);
+        const ctx = this._audioCtx();
+        const buf = ctx.createBuffer(1, wav.length, this.tts.sampleRate);
+        buf.copyToChannel(Float32Array.from(wav), 0);
+        return buf;
+      })();
+      p.catch(() => this._cache.delete(key));
+      this._cache.set(key, p);
+      if (this._cache.size > 8) this._cache.delete(this._cache.keys().next().value);
+    }
+    return this._cache.get(key);
+  }
+
+  prefetch(text) { if (text && this.tts) this._synth(text).catch(() => {}); }
+
+  async speak(text) {
+    const buf = await this._synth(text);
+    const ctx = this._audioCtx();
+    return new Promise((resolve) => {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      this.source = src;
+      this._stopResolve = resolve;
+      src.onended = () => { if (this.source === src) { this.source = null; this._stopResolve = null; resolve(); } };
+      src.start();
+    });
+  }
+
+  stop() {
+    if (this.source) {
+      const s = this.source;
+      this.source = null;
+      try { s.stop(); } catch (_) { /* уже остановлен */ }
+    }
+    if (this._stopResolve) { const r = this._stopResolve; this._stopResolve = null; r(); }
+  }
+}

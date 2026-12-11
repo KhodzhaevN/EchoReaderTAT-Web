@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>EchoReader</title>
+  <meta name="description" content="Читалка для изучения английского: озвучка, перевод слов и фраз, словарь.">
+  <meta name="theme-color" content="#121418">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="EchoReader">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app" aria-live="polite"></div>
+  <nav id="tabs" class="tabs" hidden>
+    <a href="#/library" data-tab="library"><span class="ic" data-icon="books"></span><span>Книги</span></a>
+    <a href="#/vocab" data-tab="vocab"><span class="ic" data-icon="star"></span><span>Словарь</span></a>
+    <a href="#/settings" data-tab="settings"><span class="ic" data-icon="gear"></span><span>Настройки</span></a>
+  </nav>
+  <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
+  <section id="sheet" class="sheet" hidden role="dialog" aria-modal="true"></section>
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
