@@ -223,6 +223,7 @@ export class SupertonicVoice {
     this._cache = new Map();     // текст → Promise<AudioBuffer>; заранее готовим следующее предложение
     this._loading = null;
     this._stopResolve = null;
+    this._queue = Promise.resolve();   // синтез строго по одной фразе: две сразу на iPhone не помещаются
   }
 
   /** Загрузить модель (один раз; браузер сохранит файлы в кэш). progress(text). */
@@ -302,15 +303,18 @@ export class SupertonicVoice {
   _synth(text) {
     const key = `${this.voice}|${this.rate}|${this.steps}|${text}`;
     if (!this._cache.has(key)) {
-      const p = (async () => {
+      // в очередь: следующая фраза начнёт считаться только после предыдущей
+      const p = this._queue.then(async () => {
         await this.prepare();
         const helper = await import('./vendor-supertonic/helper.js');
         stLog(`синтез: ${text.slice(0, 24)}`);
+        const t0 = performance.now();
         const { wav } = await this.tts.call(text, 'en', this.style, this.steps, 1.05 * this.rate, 0.25);
-        stLog('синтез: готово');
+        stLog(`синтез: готово за ${((performance.now() - t0) / 1000).toFixed(1)} с`);
         const blob = new Blob([helper.writeWavFile(wav, this.tts.sampleRate)], { type: 'audio/wav' });
         return URL.createObjectURL(blob);
-      })();
+      });
+      this._queue = p.catch(() => {});
       p.catch(() => this._cache.delete(key));
       this._cache.set(key, p);
       if (this._cache.size > 8) {

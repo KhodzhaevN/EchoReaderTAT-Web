@@ -6,7 +6,7 @@ import { LANGS, lookupWord, translateText } from './translate.js';
 import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice, deleteModelCache, modelCacheInfo, modelCached, stLogRead } from './tts.js';
 import { SAMPLE } from './sample.js';
 
-export const VERSION = '0.1.5';
+export const VERSION = '0.1.6';
 
 // ---------- иконки ----------
 const ICONS = {
@@ -411,9 +411,10 @@ class Reader {
       this.showTranslation();
       const eng = engine();
       const text = this.text();
-      eng.prefetch(this.nextText());
       try {
-        await eng.speak(text);
+        const speaking = eng.speak(text);      // сначала текущая фраза…
+        eng.prefetch(this.nextText());         // …потом заготовка следующей (встаёт в очередь за ней)
+        await speaking;
       } catch (e) {
         if (gen !== this.gen) return;
         console.error(e);
