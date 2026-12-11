@@ -6,7 +6,7 @@ import { LANGS, lookupWord, translateText } from './translate.js';
 import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice, audioTest, deleteModelCache, memoryTest, modelCacheInfo, modelCached, stLog, stLogRead } from './tts.js';
 import { SAMPLE } from './sample.js';
 
-export const VERSION = '0.2.2';
+export const VERSION = '0.2.3';
 
 // ---------- иконки ----------
 const ICONS = {
@@ -51,6 +51,8 @@ const DEFAULTS = {
   hideTr: false,           // режим тренировки: перевод фразы скрыт, пока не коснёшься
   tl: 'ru',
   wake: true,              // не гасить экран во время чтения вслух
+  stDevice: 'hybrid',      // iPhone: где считать Supertonic — gpu | hybrid | cpu
+  stAudio: 'element',      // как играть Supertonic: element (<audio>) | webaudio
 };
 export const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('er.settings') || '{}') };
 function saveSettings() { localStorage.setItem('er.settings', JSON.stringify(settings)); }
@@ -76,6 +78,8 @@ if (localStorage.getItem(ST_FLAG)) {
 async function prepareSupertonic(progress) {
   const st = engines.supertonic;
   st.voice = settings.stVoice;
+  st.steps = settings.stSteps;
+  st.device = settings.stDevice || 'hybrid';
   localStorage.setItem(ST_FLAG, String(Date.now()));
   try {
     await st.prepare(progress);
@@ -89,7 +93,7 @@ function engine() {
   const e = engines[settings.engine] || engines.system;
   e.rate = settings.rate;
   if (e === engines.system) e.voiceURI = settings.sysVoice;
-  else { e.voice = settings.stVoice; e.steps = settings.stSteps; e.audioMode = settings.stAudio || 'element'; }
+  else { e.voice = settings.stVoice; e.steps = settings.stSteps; e.audioMode = settings.stAudio || 'element'; e.device = settings.stDevice || 'hybrid'; }
   return e;
 }
 
@@ -760,6 +764,8 @@ async function renderSettings() {
             : 'Не скачана. На iPhone — облегчённая версия (~190 МБ), лучше по Wi-Fi; потом работает без интернета.'}</small>
           ${log.length || settings.engine === 'supertonic' ? `<details style="margin-top:6px" ${localStorage.getItem('er.logOpen') ? 'open' : ''} id="st-log-box"><summary style="font-size:13px;color:var(--dim)">Журнал загрузки</summary><pre id="st-log" style="font-size:11px;white-space:pre-wrap;color:var(--dim);margin:6px 0 0">${esc(log.join('\n'))}</pre></details>` : ''}</div>
         <button class="btn small" id="st-load">${st.tts ? 'Проверить' : cached ? 'Загрузить' : 'Скачать'}</button></div>
+      <div class="field stack" ${settings.engine === 'supertonic' && isIOS() ? '' : 'hidden'}><div class="lbl">Где считать голос<small>На iPhone видеокарта вместе со звуком может ронять страницу. «Процессор» без видеокарты — стабильнее, но медленнее (лучше с качеством «Быстро»). После смены приложение перезапустится.</small></div>
+        ${seg('stDevice', [['gpu', 'Видеокарта'], ['hybrid', 'Гибрид'], ['cpu', 'Процессор']])}</div>
       <div class="field" ${settings.engine === 'supertonic' ? '' : 'hidden'}><div class="lbl">Тест памяти<small id="mt-status">Для отладки падений. «Без звука»: минута покоя и 10 фраз. «Звук»: 8 фраз вслух через &lt;audio&gt;. «Звук 2»: то же через Web Audio. Итог — в «Журнале загрузки».</small></div>
         <div style="display:flex;flex-direction:column;gap:6px"><button class="btn small" id="mt-run">Без звука</button><button class="btn small" id="mt-audio">Звук</button><button class="btn small" id="mt-audio2">Звук 2</button></div></div>
       <div class="field stack" ${settings.engine === 'supertonic' ? '' : 'hidden'}><div class="lbl">Качество Supertonic<small>Больше шагов — чище звук, но дольше подготовка фразы.</small></div>
@@ -799,8 +805,11 @@ async function renderSettings() {
     if (!b) return;
     const name = g.dataset.seg;
     const raw = b.dataset.v;
+    const before = settings[name];
     settings[name] = typeof DEFAULTS[name] === 'number' ? +raw : raw;
     saveSettings();
+    // модель уже загружена в другом режиме — перезапуск, чтобы старая не висела в памяти
+    if (name === 'stDevice' && before !== settings[name] && engines.supertonic.tts) { location.reload(); return; }
     applyLook();
     renderSettings();
   }));
@@ -836,6 +845,8 @@ async function renderSettings() {
   const runTest = async (btn, fn, withSound, mode = 'element') => {
     btn.disabled = true;
     st.audioMode = mode;
+    st.device = settings.stDevice || 'hybrid';
+    st.steps = settings.stSteps;
     if (withSound) st.unlock();          // звук разблокируем только в тесте звука
     localStorage.setItem('er.logOpen', '1');
     $('#st-log-box')?.setAttribute('open', '');

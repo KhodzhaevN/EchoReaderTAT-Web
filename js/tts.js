@@ -209,7 +209,7 @@ async function loadModel(helper, ort, dir, options, progress, external = false) 
         const opts = options.hybrid && file !== 'vector_estimator'
           ? { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }
           : options;
-        const { hybrid: _h, ...sessOpts } = opts;
+        const { hybrid: _h, cpu: _c, ...sessOpts } = opts;
         sessions.push(await ort.InferenceSession.create(bytes, { ...sessOpts, externalData: [{ path: `${file}.onnx_data`, data: data.url }] }));
       } finally { data.done(); }
     } else {
@@ -329,6 +329,7 @@ export class SupertonicVoice {
     this._stopResolve = null;
     this._queue = Promise.resolve();   // синтез строго по одной фразе: две сразу на iPhone не помещаются
     this.audioMode = 'element';        // 'element' — <audio>, 'webaudio' — Web Audio
+    this.device = 'hybrid';            // iPhone: 'gpu' | 'hybrid' | 'cpu' — где считать голос
   }
 
   /** Загрузить модель (один раз; браузер сохранит файлы в кэш). progress(text). */
@@ -349,13 +350,17 @@ export class SupertonicVoice {
           const mobile = isMobileSafari();
           let res = null;
           let lastErr = null;
-          if (navigator.gpu) {
+          if (mobile && this.device === 'cpu') {
+            // только процессор: видеокарту не трогаем вообще (на iPhone видеокарта + звук роняют страницу)
+            res = await loadModel(helper, ort, SUPERTONIC_FP16, { executionProviders: ['wasm'], graphOptimizationLevel: 'all', cpu: true }, progress, true);
+            this.backend = `процессор, fp16${ort.env.wasm.numThreads > 1 ? `, ${ort.env.wasm.numThreads} потока` : ''}`;
+          } else if (navigator.gpu) {
             // на телефоне — облегчённая модель на видеокарте; на компьютере — полная
             const dir = mobile ? SUPERTONIC_FP16 : `${SUPERTONIC_REPO}/onnx`;
             try {
               res = await loadModel(helper, ort, dir, { executionProviders: ['webgpu'], ...LOW_MEM,
-                ...(mobile ? { graphOptimizationLevel: 'disabled', hybrid: true } : {}) }, progress, mobile);
-              this.backend = mobile ? 'видеокарта + процессор, fp16' : 'WebGPU';
+                ...(mobile ? { graphOptimizationLevel: 'disabled', hybrid: this.device !== 'gpu' } : {}) }, progress, mobile);
+              this.backend = mobile ? (this.device === 'gpu' ? 'видеокарта, fp16' : 'видеокарта + процессор, fp16') : 'WebGPU';
             } catch (e) { lastErr = e; res = null; stLog(`ошибка: ${e?.message || e}`); }
           }
           if (!res) {
