@@ -216,6 +216,20 @@ def main():
         page.click("[data-seg=engine] button[data-v=system]")
         print(" - после падения Supertonic: голоса iPhone и понятная подсказка")
 
+        # 8в) удаление скачанного голоса: только кэш модели, книги остаются
+        page.evaluate("""async () => { const c = await caches.open('er-models');
+          await c.put('https://huggingface.co/x/vector_estimator.onnx', new Response(new Uint8Array(3 * 1048576), { headers: { 'content-length': String(3 * 1048576) } })); }""")
+        page.reload()
+        page.wait_for_selector("#st-cache-row:not([hidden])")
+        assert "3 МБ" in page.inner_text("#st-cache"), page.inner_text("#st-cache")
+        n_books_before = page.evaluate("async () => (await window.__echoreader.db.listBooks()).length")
+        page.click("#st-del")
+        page.click("[data-a=del]")
+        page.wait_for_selector("text=Голос Supertonic удалён")
+        assert page.evaluate("caches.has('er-models')") is False
+        assert page.evaluate("async () => (await window.__echoreader.db.listBooks()).length") == n_books_before
+        print(" - удаление голоса Supertonic: место освобождено, книги на месте")
+
         # 9) удаление книги
         page.click("a[data-tab=library]")
         page.wait_for_selector(".book")

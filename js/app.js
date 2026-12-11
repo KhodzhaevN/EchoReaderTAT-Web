@@ -3,10 +3,10 @@ import * as db from './db.js';
 import { parseFile } from './parsers.js';
 import { buildParagraphs, countWords, normWord, wordAt } from './text.js';
 import { LANGS, lookupWord, translateText } from './translate.js';
-import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice, modelCached, stLogRead } from './tts.js';
+import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice, deleteModelCache, modelCacheInfo, modelCached, stLogRead } from './tts.js';
 import { SAMPLE } from './sample.js';
 
-export const VERSION = '0.1.3';
+export const VERSION = '0.1.4';
 
 // ---------- иконки ----------
 const ICONS = {
@@ -782,6 +782,8 @@ async function renderSettings() {
     <div class="group">
       <div class="field"><div class="lbl">EchoReader ${VERSION}<small>${isStandalone() ? 'Установлено на экран «Домой».' : 'Откройте в Safari → «Поделиться» → «На экран „Домой“».'}</small></div></div>
       <div class="field"><div class="lbl">Хранилище<small id="storage">…</small></div></div>
+      <div class="field" id="st-cache-row" hidden><div class="lbl">Голос Supertonic на телефоне<small id="st-cache">…</small></div>
+        <button class="btn small" id="st-del" style="color:var(--bad)">Удалить</button></div>
     </div>
     <p class="note">Книги и словарь хранятся только на этом устройстве. Для перевода нужен интернет; уже переведённые слова и фразы открываются и без него.</p>
   </div>`;
@@ -824,6 +826,29 @@ async function renderSettings() {
     if (e.unlock) e.unlock();
     if (e === engines.supertonic && !e.tts) { toast('Сначала скачайте модель Supertonic'); return; }
     try { await e.speak('The dream that he had would come true.'); } catch (err) { toast(`Озвучка: ${err.message}`); }
+  });
+  modelCacheInfo().then((info) => {
+    if (!info.files || !$('#st-cache-row')) return;
+    $('#st-cache-row').hidden = false;
+    $('#st-cache').textContent = info.bytes ? `${Math.round(info.bytes / 1048576)} МБ · книги и словарь это не затронет` : 'Книги и словарь это не затронет';
+  });
+  $('#st-del').addEventListener('click', () => {
+    const s = openSheet(`<div class="word" style="font-size:20px">Удалить голос Supertonic?</div>
+      <p class="ipa" style="line-height:1.45">Освободится место на телефоне. Книги, словарь и голоса iPhone останутся. Чтобы снова слушать Supertonic, его нужно будет скачать (~190 МБ).</p>
+      <div class="actions"><button class="btn" data-a="cancel">Отмена</button>
+      <button class="btn" data-a="del" style="color:var(--bad)">${icon('trash')}Удалить</button></div>`);
+    s.querySelector('[data-a=cancel]').onclick = closeSheet;
+    s.querySelector('[data-a=del]').onclick = async () => {
+      engines.supertonic.stop();
+      engines.supertonic.tts = null;
+      engines.supertonic.style = null;
+      engines.supertonic.styleName = '';
+      await deleteModelCache();
+      if (settings.engine === 'supertonic') { settings.engine = 'system'; saveSettings(); }
+      closeSheet();
+      toast('Голос Supertonic удалён');
+      renderSettings();
+    };
   });
   if (navigator.storage?.estimate) {
     const est = await navigator.storage.estimate();

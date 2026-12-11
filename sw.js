@@ -1,5 +1,5 @@
 // Офлайн-режим: оболочка приложения — из кэша; голос Supertonic и движок ONNX — кэшируются при первой загрузке.
-const VERSION = 'er-0.1.3';
+const VERSION = 'er-0.1.4';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './js/app.js', './js/db.js', './js/text.js', './js/parsers.js', './js/translate.js', './js/tts.js', './js/sample.js',

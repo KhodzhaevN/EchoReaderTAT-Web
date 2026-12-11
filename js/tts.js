@@ -137,6 +137,27 @@ async function loadStyle(ort, url) {
   return { ttl: t(j.style_ttl), dp: t(j.style_dp) };
 }
 
+/** Сколько места занимает скачанный голос (по заголовкам — сами файлы в память не читаем). */
+export async function modelCacheInfo() {
+  try {
+    if (!(await caches.has(MODEL_CACHE))) return { files: 0, bytes: 0 };
+    const cache = await caches.open(MODEL_CACHE);
+    let bytes = 0;
+    const keys = await cache.keys();
+    for (const req of keys) {
+      const res = await cache.match(req);
+      bytes += Number(res?.headers.get('content-length') || 0);
+    }
+    return { files: keys.length, bytes };
+  } catch (_) { return { files: 0, bytes: 0 }; }
+}
+
+/** Удалить скачанный голос (и остатки прошлых неудачных загрузок). */
+export async function deleteModelCache() {
+  try { await caches.delete(MODEL_CACHE); } catch (_) { /* нет кэша — нечего удалять */ }
+  localStorage.removeItem('er.stLog');
+}
+
 /** Лежит ли модель уже на телефоне (тогда «Загрузить» — без интернета, секунд 10–20). */
 export async function modelCached() {
   try {
