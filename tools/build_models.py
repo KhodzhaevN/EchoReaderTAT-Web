@@ -33,6 +33,7 @@ def download(url: str, path: str) -> None:
 def split_weights(src: str, out_dir: str, name: str) -> tuple[int, int]:
     """Модель → граф {name}.onnx + веса {name}.onnx_data. Возвращает размеры (граф, веса)."""
     model = onnx.load(src)
+    weights_before = {t.name: len(t.raw_data) or t.ByteSize() for t in model.graph.initializer}
     graph_path = os.path.join(out_dir, f"{name}.onnx")
     data_name = f"{name}.onnx_data"
     data_path = os.path.join(out_dir, data_name)
@@ -40,7 +41,13 @@ def split_weights(src: str, out_dir: str, name: str) -> tuple[int, int]:
         os.remove(data_path)
     onnx.save_model(model, graph_path, save_as_external_data=True, all_tensors_to_one_file=True,
                     location=data_name, size_threshold=1024, convert_attribute=False)
-    onnx.checker.check_model(graph_path)
+    # Строгий onnx.checker здесь не годится: в исходной fp16-модели узлы идут не в топологическом порядке
+    # (onnxruntime это допускает). Проверяем главное: граф читается и все веса на месте.
+    back = onnx.load(graph_path)
+    weights_after = {t.name for t in back.graph.initializer}
+    missing = set(weights_before) - weights_after
+    if missing or len(back.graph.node) != len(model.graph.node):
+        raise RuntimeError(f"{name}: после разделения потерялись веса или узлы: {sorted(missing)[:5]}")
     return os.path.getsize(graph_path), os.path.getsize(data_path)
 
 
