@@ -3,10 +3,10 @@ import * as db from './db.js';
 import { parseFile } from './parsers.js';
 import { buildParagraphs, countWords, normWord, wordAt } from './text.js';
 import { LANGS, lookupWord, translateText } from './translate.js';
-import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice, deleteModelCache, memoryTest, modelCacheInfo, modelCached, stLog, stLogRead } from './tts.js';
+import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice, audioTest, deleteModelCache, memoryTest, modelCacheInfo, modelCached, stLog, stLogRead } from './tts.js';
 import { SAMPLE } from './sample.js';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.2.1';
 
 // ---------- иконки ----------
 const ICONS = {
@@ -89,7 +89,7 @@ function engine() {
   const e = engines[settings.engine] || engines.system;
   e.rate = settings.rate;
   if (e === engines.system) e.voiceURI = settings.sysVoice;
-  else { e.voice = settings.stVoice; e.steps = settings.stSteps; }
+  else { e.voice = settings.stVoice; e.steps = settings.stSteps; e.audioMode = settings.stAudio || 'element'; }
   return e;
 }
 
@@ -760,8 +760,8 @@ async function renderSettings() {
             : 'Не скачана. На iPhone — облегчённая версия (~190 МБ), лучше по Wi-Fi; потом работает без интернета.'}</small>
           ${log.length || settings.engine === 'supertonic' ? `<details style="margin-top:6px" ${localStorage.getItem('er.logOpen') ? 'open' : ''} id="st-log-box"><summary style="font-size:13px;color:var(--dim)">Журнал загрузки</summary><pre id="st-log" style="font-size:11px;white-space:pre-wrap;color:var(--dim);margin:6px 0 0">${esc(log.join('\n'))}</pre></details>` : ''}</div>
         <button class="btn small" id="st-load">${st.tts ? 'Проверить' : cached ? 'Загрузить' : 'Скачать'}</button></div>
-      <div class="field" ${settings.engine === 'supertonic' ? '' : 'hidden'}><div class="lbl">Тест памяти<small id="mt-status">Для отладки падений: загрузка, пауза 20 с, 10 фраз без звука, 8 раз звук. Около минуты; итог — в «Журнале загрузки».</small></div>
-        <button class="btn small" id="mt-run">Запустить</button></div>
+      <div class="field" ${settings.engine === 'supertonic' ? '' : 'hidden'}><div class="lbl">Тест памяти<small id="mt-status">Для отладки падений. «Без звука»: минута покоя и 10 фраз. «Звук»: 8 фраз вслух через &lt;audio&gt;. «Звук 2»: то же через Web Audio. Итог — в «Журнале загрузки».</small></div>
+        <div style="display:flex;flex-direction:column;gap:6px"><button class="btn small" id="mt-run">Без звука</button><button class="btn small" id="mt-audio">Звук</button><button class="btn small" id="mt-audio2">Звук 2</button></div></div>
       <div class="field stack" ${settings.engine === 'supertonic' ? '' : 'hidden'}><div class="lbl">Качество Supertonic<small>Больше шагов — чище звук, но дольше подготовка фразы.</small></div>
         ${seg('stSteps', [[3, 'Быстро'], [5, 'Норма'], [8, 'Лучше']])}</div>
       <div class="field"><div class="lbl">Скорость чтения</div>${seg('rate', [[0.8, '0.8'], [0.9, '0.9'], [1, '1'], [1.1, '1.1'], [1.25, '1.25']])}</div>
@@ -833,24 +833,27 @@ async function renderSettings() {
   if (logListener) window.removeEventListener('er-stlog', logListener);
   logListener = () => { const pre = $('#st-log'); if (pre) pre.textContent = stLogRead().join('\n'); };
   window.addEventListener('er-stlog', logListener);
-  $('#mt-run')?.addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
+  const runTest = async (btn, fn, withSound, mode = 'element') => {
     btn.disabled = true;
-    st.unlock();
+    st.audioMode = mode;
+    if (withSound) st.unlock();          // звук разблокируем только в тесте звука
     localStorage.setItem('er.logOpen', '1');
     $('#st-log-box')?.setAttribute('open', '');
     const status = $('#mt-status');
     try {
       st.voice = settings.stVoice;
-      await memoryTest(st, (t) => { if (t) status.textContent = t; });
-      status.textContent = 'Тест пройден целиком — пришлите скриншот журнала';
+      await fn(st, (t) => { if (t) status.textContent = t; });
+      status.textContent = 'Тест пройден — пришлите скриншот журнала';
     } catch (err) {
       stLog(`ТЕСТ: ошибка ${err?.message || err}`);
       status.textContent = `Ошибка: ${err?.message || err}`;
     }
     btn.disabled = false;
     if (!$('#st-log')) renderSettings();
-  });
+  };
+  $('#mt-run')?.addEventListener('click', (e) => runTest(e.currentTarget, memoryTest, false));
+  $('#mt-audio')?.addEventListener('click', (e) => runTest(e.currentTarget, audioTest, true, 'element'));
+  $('#mt-audio2')?.addEventListener('click', (e) => runTest(e.currentTarget, audioTest, true, 'webaudio'));
   $('#test-voice').addEventListener('click', async () => {
     const e = engine();
     if (e.unlock) e.unlock();

@@ -321,6 +321,7 @@ export class SupertonicVoice {
     this._loading = null;
     this._stopResolve = null;
     this._queue = Promise.resolve();   // синтез строго по одной фразе: две сразу на iPhone не помещаются
+    this.audioMode = 'element';        // 'element' — <audio>, 'webaudio' — Web Audio
   }
 
   /** Загрузить модель (один раз; браузер сохранит файлы в кэш). progress(text). */
@@ -394,7 +395,12 @@ export class SupertonicVoice {
   /** Вызвать из обработчика нажатия: iOS разрешает звук только после жеста пользователя.
    *  Проигрываем короткую тишину — после этого тот же <audio> можно запускать из кода. */
   unlock() {
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) { /* не везде есть */ }
+    if (this.audioMode === 'webaudio') {
+      // Web Audio: контекст создаём и будим прямо в обработчике нажатия
+      if (!this.ctx) this.ctx = new (self.AudioContext || self.webkitAudioContext)();
+      if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+      return;
+    }
     const el = this._audioEl();
     if (this._unlocked) return;
     el.src = SILENCE;
@@ -421,7 +427,7 @@ export class SupertonicVoice {
         parts.forEach((p, i) => { wav.set(p, off); off += p.length + (i < parts.length - 1 ? gap : 0); });
         stLog(`синтез: готово за ${((performance.now() - t0) / 1000).toFixed(1)} с ${memLine()}`);
         const blob = new Blob([helper.writeWavFile(wav, this.tts.sampleRate)], { type: 'audio/wav' });
-        return URL.createObjectURL(blob);
+        return { url: URL.createObjectURL(blob), wav, sr: this.tts.sampleRate };
       });
       this._queue = p.catch(() => {});
       p.catch(() => this._cache.delete(key));
@@ -430,7 +436,7 @@ export class SupertonicVoice {
         const oldKey = this._cache.keys().next().value;
         const old = this._cache.get(oldKey);
         this._cache.delete(oldKey);
-        old.then((u) => setTimeout(() => URL.revokeObjectURL(u), 60000)).catch(() => {});
+        old.then((c) => setTimeout(() => URL.revokeObjectURL(c.url), 60000)).catch(() => {});
       }
     }
     return this._cache.get(key);
@@ -441,10 +447,12 @@ export class SupertonicVoice {
   async speak(text, onSynth = () => {}) {
     onSynth(true);
     let timer = 0;
-    const url = await Promise.race([
+    const clip = await Promise.race([
       this._synth(text),
       new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('Supertonic не успел подготовить фразу за 30 с')), 30000); }),
     ]).finally(() => { clearTimeout(timer); onSynth(false); });
+    if (this.audioMode === 'webaudio') return this._playWebAudio(clip, text);
+    const url = clip.url;
     const el = this._audioEl();
     return new Promise((resolve, reject) => {
       let watchdog = 0;
@@ -470,7 +478,28 @@ export class SupertonicVoice {
     });
   }
 
+  /** Воспроизведение через Web Audio (без <audio>): на случай, если <audio> вместе с видеокартой роняет страницу. */
+  _playWebAudio(clip, text) {
+    if (!this.ctx) this.ctx = new (self.AudioContext || self.webkitAudioContext)();
+    const ctx = this.ctx;
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    return new Promise((resolve) => {
+      const buf = ctx.createBuffer(1, clip.wav.length, clip.sr);
+      buf.copyToChannel(clip.wav, 0);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      const done = () => { if (this.source === src) this.source = null; this._stopResolve = null; resolve(); };
+      src.onended = done;
+      this.source = src;
+      this._stopResolve = done;
+      stLog(`звук (Web Audio): ${text.slice(0, 18)} ${memLine()}`);
+      src.start();
+    });
+  }
+
   stop() {
+    if (this.source) { const s = this.source; this.source = null; try { s.stop(); } catch (_) { /* уже остановлен */ } }
     if (this.el) { try { this.el.pause(); } catch (_) { /* уже остановлен */ } }
     if (this._stopResolve) { const r = this._stopResolve; this._stopResolve = null; r(); }
   }
@@ -494,27 +523,38 @@ const TEST_SENTENCES = [
 
 /** Загрузка → 20 с паузы → 10 фраз без звука → 8 раз звук. После каждого шага — строка в журнале со счётчиками.
  *  Если страница упадёт, по последней строке видно, на каком шаге и при каком расходе памяти. */
+/** Тест 1 — без звука: звук вообще не трогаем. Загрузка → 60 с покоя (отметка каждые 5 с) → 10 фраз синтеза. */
 export async function memoryTest(st, progress = () => {}) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   stLogClear();
-  stLog(`ТЕСТ: старт · ${navigator.userAgent.match(/OS [\d_]+/)?.[0] || ''} ${memLine()}`);
+  stLog(`ТЕСТ БЕЗ ЗВУКА: старт ${memLine()}`);
   progress('Тест: загружаю голос…');
   await st.prepare((t) => { if (t) progress(`Тест: ${t}`); });
   stLog(`ТЕСТ: голос загружен ${memLine()}`);
-  for (let i = 1; i <= 4; i++) {
-    progress(`Тест: пауза ${i * 5} из 20 с…`);
+  for (let i = 1; i <= 12; i++) {
+    progress(`Тест: покой ${i * 5} из 60 с…`);
     await sleep(5000);
-    stLog(`ТЕСТ: пауза ${i * 5} с ${memLine()}`);
+    stLog(`ТЕСТ: покой ${i * 5} с ${memLine()}`);
   }
   for (let i = 0; i < TEST_SENTENCES.length; i++) {
-    progress(`Тест: синтез ${i + 1} из ${TEST_SENTENCES.length} (без звука)…`);
+    progress(`Тест: синтез ${i + 1} из ${TEST_SENTENCES.length}…`);
     await st._synth(TEST_SENTENCES[i]);
   }
-  stLog(`ТЕСТ: 10 фраз без звука — прошло ${memLine()}`);
-  for (let i = 1; i <= 8; i++) {
-    progress(`Тест: звук ${i} из 8…`);
-    await st.speak(TEST_SENTENCES[TEST_SENTENCES.length - 1 - ((i - 1) % 3)]);   // уже готовые — только звук
+  stLog(`ТЕСТ БЕЗ ЗВУКА: пройден ${memLine()}`);
+  progress('');
+}
+
+/** Тест 2 — звук: 8 фраз вслух подряд (синтез + воспроизведение). Запускать нажатием (iPhone требует жест). */
+export async function audioTest(st, progress = () => {}) {
+  stLogClear();
+  stLog(`ТЕСТ ЗВУКА: старт ${memLine()}`);
+  progress('Тест звука: загружаю голос…');
+  await st.prepare((t) => { if (t) progress(`Тест звука: ${t}`); });
+  for (let i = 0; i < 8; i++) {
+    progress(`Тест звука: фраза ${i + 1} из 8…`);
+    await st.speak(TEST_SENTENCES[i]);
+    stLog(`ТЕСТ: фраза ${i + 1} прозвучала ${memLine()}`);
   }
-  stLog(`ТЕСТ: пройден целиком ${memLine()}`);
+  stLog(`ТЕСТ ЗВУКА: пройден ${memLine()}`);
   progress('');
 }
