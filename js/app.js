@@ -3,10 +3,10 @@ import * as db from './db.js';
 import { parseFile } from './parsers.js';
 import { buildParagraphs, countWords, normWord, wordAt } from './text.js';
 import { LANGS, lookupWord, translateText } from './translate.js';
-import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice, audioTest, deleteModelCache, memoryTest, modelCacheInfo, modelCached, stLog, stLogRead } from './tts.js';
+import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice, TTS_VERSION, audioTest, deleteModelCache, memoryTest, modelCacheInfo, modelCached, stLog, stLogRead } from './tts.js';
 import { SAMPLE } from './sample.js';
 
-export const VERSION = '0.2.3';
+export const VERSION = '0.2.4';
 
 // ---------- иконки ----------
 const ICONS = {
@@ -921,6 +921,20 @@ async function route() {
 }
 
 function init() {
+  // файлы приложения из разных версий (браузер отдал старый tts.js из своего кэша) — чистим и перезапускаемся
+  if (TTS_VERSION !== VERSION) {
+    if (!sessionStorage.getItem('er.fixVersion')) {
+      sessionStorage.setItem('er.fixVersion', '1');
+      caches.keys()
+        .then((keys) => Promise.all(keys.filter((k) => k !== 'er-models').map((k) => caches.delete(k))))
+        .catch(() => {})
+        .finally(() => location.reload());
+      return;
+    }
+    console.warn(`версии не совпадают: app ${VERSION}, tts ${TTS_VERSION}`);
+  } else {
+    sessionStorage.removeItem('er.fixVersion');
+  }
   applyLook();
   if (stCrashed && settings.engine === 'supertonic' && !sessionStorage.getItem('er.stNoticed')) {
     settings.engine = 'system';

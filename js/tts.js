@@ -69,6 +69,9 @@ const SUPERTONIC_FP16 = new URL('../models/supertonic3-fp16', import.meta.url).h
 // Экономный режим загрузки: меньше промежуточных копий модели в памяти — iOS закрывает «тяжёлые» вкладки.
 const LOW_MEM = { graphOptimizationLevel: 'basic', enableCpuMemArena: false, enableMemPattern: false };
 
+// Версия этого файла: app.js сверяет её со своей — если браузер подсунул старый tts.js из кэша, приложение обновится.
+export const TTS_VERSION = '0.2.4';
+
 // Журнал шагов загрузки Supertonic: если iOS закроет страницу, при следующем запуске видно, где это случилось.
 export function stLog(msg) {
   try {
@@ -346,7 +349,7 @@ export class SupertonicVoice {
           ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
           helper.setOrt(ort);
           this.ort = ort;
-          stLog(`загрузка: начало ${memLine()}`);
+          stLog(`загрузка: начало · v${TTS_VERSION} · режим ${isMobileSafari() ? this.device : 'компьютер'} ${memLine()}`);
           const mobile = isMobileSafari();
           let res = null;
           let lastErr = null;
@@ -539,7 +542,7 @@ const TEST_SENTENCES = [
 export async function memoryTest(st, progress = () => {}) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   stLogClear();
-  stLog(`ТЕСТ БЕЗ ЗВУКА: старт ${memLine()}`);
+  stLog(`ТЕСТ БЕЗ ЗВУКА: старт · v${TTS_VERSION} · режим ${st.device} · качество ${st.steps} ${memLine()}`);
   progress('Тест: загружаю голос…');
   await st.prepare((t) => { if (t) progress(`Тест: ${t}`); });
   stLog(`ТЕСТ: голос загружен ${memLine()}`);
@@ -559,7 +562,7 @@ export async function memoryTest(st, progress = () => {}) {
 /** Тест 2 — звук: 8 фраз вслух подряд (синтез + воспроизведение). Запускать нажатием (iPhone требует жест). */
 export async function audioTest(st, progress = () => {}) {
   stLogClear();
-  stLog(`ТЕСТ ЗВУКА: старт ${memLine()}`);
+  stLog(`ТЕСТ ЗВУКА: старт · v${TTS_VERSION} · режим ${st.device} · качество ${st.steps} ${memLine()}`);
   progress('Тест звука: загружаю голос…');
   await st.prepare((t) => { if (t) progress(`Тест звука: ${t}`); });
   for (let i = 0; i < 8; i++) {

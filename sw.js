@@ -1,5 +1,5 @@
 // Офлайн-режим: оболочка приложения — из кэша; голос Supertonic и движок ONNX — кэшируются при первой загрузке.
-const VERSION = 'er-0.2.3';
+const VERSION = 'er-0.2.4';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './js/app.js', './js/db.js', './js/text.js', './js/parsers.js', './js/translate.js', './js/tts.js', './js/sample.js',
@@ -10,7 +10,10 @@ const SHELL = [
 const HEAVY = 'er-models';   // отдельный кэш: не стирается при обновлении приложения
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' — мимо кэша браузера: иначе GitHub Pages (кэш 10 мин) может подсунуть старые файлы
+  e.waitUntil(caches.open(VERSION)
+    .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -51,7 +54,8 @@ self.addEventListener('fetch', (e) => {
   e.respondWith((async () => {
     const cache = await caches.open(VERSION);
     const hit = await cache.match(req, { ignoreSearch: true });
-    const net = fetch(req).then((res) => {
+    // свежая версия с сервера (с проверкой, а не из кэша браузера); у запроса страницы параметры менять нельзя
+    const net = fetch(req.mode === 'navigate' ? req.url : req, { cache: 'no-cache' }).then((res) => {
       if (res.ok && res.type === 'basic') cache.put(req, res.clone()).catch(() => {});
       return res;
     }).catch(() => null);
