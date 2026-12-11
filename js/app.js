@@ -6,7 +6,7 @@ import { LANGS, lookupWord, translateText } from './translate.js';
 import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice, deleteModelCache, modelCacheInfo, modelCached, stLogRead } from './tts.js';
 import { SAMPLE } from './sample.js';
 
-export const VERSION = '0.1.7';
+export const VERSION = '0.1.8';
 
 // ---------- иконки ----------
 const ICONS = {
@@ -919,6 +919,22 @@ function init() {
     }).catch(() => {});
   }
   route();
+  preloadSupertonic();
+}
+
+// Supertonic выбран и уже скачан — загружаем его в память в фоне сразу при запуске,
+// пока человек выбирает книгу: к нажатию ▶ голос обычно уже готов.
+async function preloadSupertonic() {
+  if (settings.engine !== 'supertonic' || stCrashed || engines.supertonic.tts) return;
+  if (!(await modelCached())) return;
+  await new Promise((r) => setTimeout(r, 1500));      // сначала дать открыться экрану
+  if (settings.engine !== 'supertonic' || engines.supertonic.tts) return;
+  try {
+    await prepareSupertonic((t) => { if (current) current.status(t); });
+    if (current && !current.playing) current.status('');
+  } catch (e) {
+    console.warn('Supertonic: фоновая загрузка не удалась', e);
+  }
 }
 
 window.__echoreader = { settings, engines, db, get reader() { return current; } };   // для тестов и отладки

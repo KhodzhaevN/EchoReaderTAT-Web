@@ -142,7 +142,7 @@ async function loadModel(helper, ort, dir, options, progress, external = false) 
   for (let i = 0; i < parts.length; i++) {
     const [file, title] = parts[i];
     let fromNet = false;
-    progress(`Готовлю голос: часть ${i + 1} из 4 (${title})…`);
+    progress(`Загружаю голос в память: ${i + 1} из 4 (без интернета)…`);
     const onDownload = () => { fromNet = true; progress(`Скачиваю голос: часть ${i + 1} из 4 (${title})…`); };
     let bytes = await modelBytes(`${dir}/${file}.onnx`, onDownload);
     if (external) {
