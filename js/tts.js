@@ -72,6 +72,8 @@ export function isMobileSafari() {
 export const SUPERTONIC_VOICES = { M1: 'Мужской 1', M2: 'Мужской 2', M3: 'Мужской 3', M4: 'Мужской 4', M5: 'Мужской 5',
   F1: 'Женский 1', F2: 'Женский 2', F3: 'Женский 3', F4: 'Женский 4', F5: 'Женский 5' };
 
+const SILENCE = 'data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+
 export class SupertonicVoice {
   constructor() {
     this.name = 'supertonic';
@@ -82,8 +84,8 @@ export class SupertonicVoice {
     this.style = null;
     this.styleName = '';
     this.backend = '';
-    this.ctx = null;
-    this.source = null;
+    this.el = null;
+    this._unlocked = false;
     this._cache = new Map();     // текст → Promise<AudioBuffer>; заранее готовим следующее предложение
     this._loading = null;
     this._stopResolve = null;
@@ -136,29 +138,46 @@ export class SupertonicVoice {
     return this._loading;
   }
 
-  _audioCtx() {
-    if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
-    if (this.ctx.state === 'suspended') this.ctx.resume();
-    return this.ctx;
+  // Звук Supertonic играем через обычный <audio>, а не Web Audio: на iPhone Web Audio молчит,
+  // если включён беззвучный режим (переключатель сбоку), а обычное аудио — нет.
+  _audioEl() {
+    if (!this.el) {
+      this.el = new Audio();
+      this.el.preload = 'auto';
+      this.el.setAttribute('playsinline', '');
+    }
+    return this.el;
   }
 
-  /** Вызвать из обработчика нажатия: iOS разрешает звук только после жеста пользователя. */
-  unlock() { this._audioCtx(); }
+  /** Вызвать из обработчика нажатия: iOS разрешает звук только после жеста пользователя.
+   *  Проигрываем короткую тишину — после этого тот же <audio> можно запускать из кода. */
+  unlock() {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) { /* не везде есть */ }
+    const el = this._audioEl();
+    if (this._unlocked) return;
+    el.src = SILENCE;
+    const p = el.play();
+    if (p) p.then(() => { this._unlocked = true; }).catch(() => {});
+  }
 
   _synth(text) {
-    const key = `${this.voice}|${this.rate}|${text}`;
+    const key = `${this.voice}|${this.rate}|${this.steps}|${text}`;
     if (!this._cache.has(key)) {
       const p = (async () => {
         await this.prepare();
+        const helper = await import('./vendor-supertonic/helper.js');
         const { wav } = await this.tts.call(text, 'en', this.style, this.steps, 1.05 * this.rate, 0.25);
-        const ctx = this._audioCtx();
-        const buf = ctx.createBuffer(1, wav.length, this.tts.sampleRate);
-        buf.copyToChannel(Float32Array.from(wav), 0);
-        return buf;
+        const blob = new Blob([helper.writeWavFile(wav, this.tts.sampleRate)], { type: 'audio/wav' });
+        return URL.createObjectURL(blob);
       })();
       p.catch(() => this._cache.delete(key));
       this._cache.set(key, p);
-      if (this._cache.size > 8) this._cache.delete(this._cache.keys().next().value);
+      if (this._cache.size > 8) {
+        const oldKey = this._cache.keys().next().value;
+        const old = this._cache.get(oldKey);
+        this._cache.delete(oldKey);
+        old.then((u) => setTimeout(() => URL.revokeObjectURL(u), 60000)).catch(() => {});
+      }
     }
     return this._cache.get(key);
   }
@@ -166,25 +185,24 @@ export class SupertonicVoice {
   prefetch(text) { if (text && this.tts) this._synth(text).catch(() => {}); }
 
   async speak(text) {
-    const buf = await this._synth(text);
-    const ctx = this._audioCtx();
-    return new Promise((resolve) => {
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.connect(ctx.destination);
-      this.source = src;
-      this._stopResolve = resolve;
-      src.onended = () => { if (this.source === src) { this.source = null; this._stopResolve = null; resolve(); } };
-      src.start();
+    const url = await this._synth(text);
+    const el = this._audioEl();
+    return new Promise((resolve, reject) => {
+      const done = () => { cleanup(); this._stopResolve = null; resolve(); };
+      const fail = () => { cleanup(); this._stopResolve = null; reject(new Error('iPhone не дал воспроизвести звук — нажмите ▶ ещё раз')); };
+      const cleanup = () => { el.removeEventListener('ended', done); el.removeEventListener('error', fail); };
+      el.addEventListener('ended', done);
+      el.addEventListener('error', fail);
+      this._stopResolve = done;
+      el.src = url;
+      el.currentTime = 0;
+      el.play().catch((e) => { if (this._stopResolve === done) { cleanup(); this._stopResolve = null; reject(new Error(e.name === 'NotAllowedError' ? 'iPhone не дал воспроизвести звук — нажмите ▶ ещё раз' : e.message)); } });
     });
   }
 
   stop() {
-    if (this.source) {
-      const s = this.source;
-      this.source = null;
-      try { s.stop(); } catch (_) { /* уже остановлен */ }
-    }
+    if (this.el) { try { this.el.pause(); } catch (_) { /* уже остановлен */ } }
     if (this._stopResolve) { const r = this._stopResolve; this._stopResolve = null; r(); }
   }
+
 }

@@ -6,7 +6,7 @@ import { LANGS, lookupWord, translateText } from './translate.js';
 import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice } from './tts.js';
 import { SAMPLE } from './sample.js';
 
-export const VERSION = '0.1.1';
+export const VERSION = '0.1.2';
 
 // ---------- иконки ----------
 const ICONS = {
@@ -805,6 +805,7 @@ async function renderSettings() {
     try {
       await prepareSupertonic((t) => { if (t) status.textContent = t; });
       status.textContent = `Готова (${st.backend}). Проверяю…`;
+      btn.textContent = 'Проверить';
       await st.speak('Hello! I will read your books aloud.');
       status.textContent = `Готова (${st.backend})`;
       db.requestPersist();
