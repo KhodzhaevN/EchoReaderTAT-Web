@@ -43,11 +43,24 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Кэш скачанной модели Supertonic
+        uses: actions/cache@v4
+        with:
+          path: .model-cache
+          key: supertonic3-fp16-${{ hashFiles('tools/build_models.py') }}
       - name: Собрать сайт (без тестов)
         run: |
           mkdir _site
           cp -r index.html styles.css manifest.webmanifest sw.js js vendor icons _site/
           touch _site/.nojekyll
+      - name: Голос Supertonic для iPhone (веса отдельными файлами)
+        run: |
+          pip install onnx
+          python tools/build_models.py _site/models/supertonic3-fp16
+          du -sh _site/models
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -62,7 +62,10 @@ const ORT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.we
 const ORT_WASM = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 export const SUPERTONIC_REPO = 'https://huggingface.co/supertone-oss-archive/supertonic-3/resolve/aafc6e32416a594460b32413efc49d7fe4ce6d46';
 // Облегчённая модель (fp16, ~190 МБ вместо ~400 МБ) — для телефонов; считается на видеокарте (WebGPU).
-const SUPERTONIC_FP16 = 'https://huggingface.co/Kyumdroid/supertonic-3-quant/resolve/main/fp16/onnx';
+// Лежит рядом с приложением (собирается в GitHub Actions: tools/build_models.py) и устроена особым образом:
+// веса — отдельными файлами .onnx_data. Так движок отдаёт их прямо видеокарте, а не копирует в свою память:
+// память WebAssembly ~16 МБ вместо ~275 МБ, иначе Safari на iPhone закрывает страницу.
+const SUPERTONIC_FP16 = new URL('../models/supertonic3-fp16', import.meta.url).href;
 // Экономный режим загрузки: меньше промежуточных копий модели в памяти — iOS закрывает «тяжёлые» вкладки.
 const LOW_MEM = { graphOptimizationLevel: 'basic', enableCpuMemArena: false, enableMemPattern: false };
 
@@ -102,13 +105,37 @@ async function modelBytes(url, onDownload) {
   return new Uint8Array(await net.arrayBuffer());
 }
 
+/** Файл из кэша как blob: URL — браузер читает его с диска, не загружая целиком в память страницы. */
+async function modelFileUrl(url, onDownload) {
+  let cache = null;
+  try { cache = await caches.open(MODEL_CACHE); } catch (_) { cache = null; }
+  if (!cache) { onDownload(); return { url, done: () => {} }; }
+  let hit = await cache.match(url);
+  if (!hit) {
+    onDownload();
+    const net = await fetch(url);
+    if (!net.ok) throw new Error(`HTTP ${net.status}`);
+    await cache.put(url, net);
+    hit = await cache.match(url);
+  }
+  const blobUrl = URL.createObjectURL(await hit.blob());
+  return { url: blobUrl, done: () => URL.revokeObjectURL(blobUrl) };
+}
+
 async function modelJson(url) {
   return JSON.parse(new TextDecoder().decode(await modelBytes(url, () => {})));
 }
 
 /** Как loadTextToSpeech из примера Supertonic, но каждая часть модели читается из кэша по очереди
  *  и её байты сразу отпускаются. */
-async function loadModel(helper, ort, dir, options, progress) {
+async function loadModel(helper, ort, dir, options, progress, external = false) {
+  if (external) {
+    // старые файлы прошлых версий (модель с Hugging Face, ~190 МБ) больше не нужны — освобождаем место
+    try {
+      const cache = await caches.open(MODEL_CACHE);
+      for (const req of await cache.keys()) if (!req.url.startsWith(dir)) await cache.delete(req);
+    } catch (_) { /* не критично */ }
+  }
   const cfgs = await modelJson(`${dir}/tts.json`);
   const parts = [['duration_predictor', 'длительность'], ['text_encoder', 'текст'], ['vector_estimator', 'голос'], ['vocoder', 'звук']];
   const sessions = [];
@@ -116,12 +143,18 @@ async function loadModel(helper, ort, dir, options, progress) {
     const [file, title] = parts[i];
     let fromNet = false;
     progress(`Готовлю голос: часть ${i + 1} из 4 (${title})…`);
-    let bytes = await modelBytes(`${dir}/${file}.onnx`, () => {
-      fromNet = true;
-      progress(`Скачиваю голос: часть ${i + 1} из 4 (${title})…`);
-    });
-    stLog(`${file}: ${(bytes.length / 1e6).toFixed(0)} МБ${fromNet ? ' (скачан)' : ''}`);
-    sessions.push(await ort.InferenceSession.create(bytes, options));
+    const onDownload = () => { fromNet = true; progress(`Скачиваю голос: часть ${i + 1} из 4 (${title})…`); };
+    let bytes = await modelBytes(`${dir}/${file}.onnx`, onDownload);
+    if (external) {
+      const data = await modelFileUrl(`${dir}/${file}.onnx_data`, onDownload);
+      stLog(`${file}: граф ${(bytes.length / 1e3).toFixed(0)} КБ + веса${fromNet ? ' (скачаны)' : ''}`);
+      try {
+        sessions.push(await ort.InferenceSession.create(bytes, { ...options, externalData: [{ path: `${file}.onnx_data`, data: data.url }] }));
+      } finally { data.done(); }
+    } else {
+      stLog(`${file}: ${(bytes.length / 1e6).toFixed(0)} МБ${fromNet ? ' (скачан)' : ''}`);
+      sessions.push(await ort.InferenceSession.create(bytes, options));
+    }
     bytes = null;
     stLog(`${file}: готов`);
     await new Promise((r) => setTimeout(r, 50));   // дать браузеру освободить память перед следующей частью
@@ -163,7 +196,7 @@ export async function modelCached() {
   try {
     const cache = await caches.open(MODEL_CACHE);
     const dir = isMobileSafari() ? SUPERTONIC_FP16 : `${SUPERTONIC_REPO}/onnx`;
-    return !!(await cache.match(`${dir}/vector_estimator.onnx`));
+    return !!(await cache.match(`${dir}/${isMobileSafari() ? 'vector_estimator.onnx_data' : 'vector_estimator.onnx'}`));
   } catch (_) { return false; }
 }
 
@@ -213,7 +246,8 @@ export class SupertonicVoice {
             // на телефоне — облегчённая модель на видеокарте; на компьютере — полная
             const dir = mobile ? SUPERTONIC_FP16 : `${SUPERTONIC_REPO}/onnx`;
             try {
-              res = await loadModel(helper, ort, dir, { executionProviders: ['webgpu'], ...LOW_MEM }, progress);
+              res = await loadModel(helper, ort, dir, { executionProviders: ['webgpu'], ...LOW_MEM,
+                ...(mobile ? { graphOptimizationLevel: 'disabled' } : {}) }, progress, mobile);
               this.backend = mobile ? 'WebGPU, fp16' : 'WebGPU';
             } catch (e) { lastErr = e; res = null; stLog(`ошибка: ${e?.message || e}`); }
           }
@@ -231,7 +265,9 @@ export class SupertonicVoice {
         }
         if (this.styleName !== this.voice) {
           progress('Загружаю голос…');
-          this.style = await loadStyle(this.ort, `${SUPERTONIC_REPO}/voice_styles/${this.voice}.json`);
+          this.style = await loadStyle(this.ort, isMobileSafari()
+            ? `${SUPERTONIC_FP16}/voice_styles/${this.voice}.json`
+            : `${SUPERTONIC_REPO}/voice_styles/${this.voice}.json`);
           this.styleName = this.voice;
           this._cache.clear();
         }

@@ -6,7 +6,7 @@ import { LANGS, lookupWord, translateText } from './translate.js';
 import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice, deleteModelCache, modelCacheInfo, modelCached, stLogRead } from './tts.js';
 import { SAMPLE } from './sample.js';
 
-export const VERSION = '0.1.4';
+export const VERSION = '0.1.5';
 
 // ---------- иконки ----------
 const ICONS = {

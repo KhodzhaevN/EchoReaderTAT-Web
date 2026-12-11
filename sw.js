@@ -1,5 +1,5 @@
 // Офлайн-режим: оболочка приложения — из кэша; голос Supertonic и движок ONNX — кэшируются при первой загрузке.
-const VERSION = 'er-0.1.4';
+const VERSION = 'er-0.1.5';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './js/app.js', './js/db.js', './js/text.js', './js/parsers.js', './js/translate.js', './js/tts.js', './js/sample.js',
@@ -42,6 +42,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (url.origin !== self.location.origin) return;   // переводчики и словарь — всегда из сети
+  if (url.pathname.includes('/models/')) return;      // голос Supertonic приложение кэширует само
   e.respondWith((async () => {
     const cache = await caches.open(VERSION);
     const hit = await cache.match(req, { ignoreSearch: true });
