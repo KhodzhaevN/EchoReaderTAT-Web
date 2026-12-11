@@ -6,7 +6,7 @@ import { LANGS, lookupWord, translateText } from './translate.js';
 import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice } from './tts.js';
 import { SAMPLE } from './sample.js';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.1.1';
 
 // ---------- иконки ----------
 const ICONS = {
@@ -63,6 +63,28 @@ function applyLook() {
 
 // ---------- озвучка ----------
 const engines = { system: new SystemVoice(), supertonic: new SupertonicVoice() };
+
+// Если загрузка Supertonic уронила вкладку (iOS закрывает страницы, которым не хватает памяти),
+// при следующем запуске помним об этом и не пробуем снова сами — иначе белый экран по кругу.
+const ST_FLAG = 'er.stLoading';
+let stCrashed = localStorage.getItem('er.stCrashed') === '1';
+if (localStorage.getItem(ST_FLAG)) {
+  localStorage.removeItem(ST_FLAG);
+  localStorage.setItem('er.stCrashed', '1');
+  stCrashed = true;
+}
+async function prepareSupertonic(progress) {
+  const st = engines.supertonic;
+  st.voice = settings.stVoice;
+  localStorage.setItem(ST_FLAG, String(Date.now()));
+  try {
+    await st.prepare(progress);
+    localStorage.removeItem('er.stCrashed');
+    stCrashed = false;
+  } finally {
+    localStorage.removeItem(ST_FLAG);
+  }
+}
 function engine() {
   const e = engines[settings.engine] || engines.system;
   e.rate = settings.rate;
@@ -370,7 +392,7 @@ class Reader {
     if (eng === engines.supertonic && !eng.tts) {
       this.status('Загружаю голос Supertonic…');
       try {
-        await eng.prepare((t) => this.status(t));
+        await prepareSupertonic((t) => this.status(t));
       } catch (e) {
         this.status('');
         toast(`Supertonic не загрузился: ${e.message}. Читаю голосом iPhone.`, 5000);
@@ -726,7 +748,9 @@ async function renderSettings() {
         <select id="sysv"><option value="">Автоматически</option>${voices.map((v) => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === settings.sysVoice ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')}</select></div>
       <div class="field" ${settings.engine === 'supertonic' ? '' : 'hidden'}><label for="stv">Голос Supertonic</label>
         <select id="stv">${Object.entries(SUPERTONIC_VOICES).map(([k, l]) => `<option value="${k}" ${k === settings.stVoice ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      <div class="field" ${settings.engine === 'supertonic' ? '' : 'hidden'}><div class="lbl">Модель Supertonic<small class="st-status" id="st-status">${st.tts ? `Готова (${st.backend})` : 'Не загружена. Несколько сотен мегабайт — лучше по Wi-Fi; потом работает без интернета.'}</small></div>
+      <div class="field" ${settings.engine === 'supertonic' ? '' : 'hidden'}><div class="lbl">Модель Supertonic<small class="st-status" id="st-status">${st.tts ? `Готова (${st.backend})` : stCrashed
+          ? 'Прошлая загрузка не поместилась в память и закрыла страницу. Можно попробовать ещё раз — закройте другие вкладки и приложения.'
+          : 'Не загружена. На iPhone — облегчённая версия (~190 МБ), лучше по Wi-Fi; потом работает без интернета.'}</small></div>
         <button class="btn small" id="st-load">${st.tts ? 'Проверить' : 'Скачать'}</button></div>
       <div class="field stack" ${settings.engine === 'supertonic' ? '' : 'hidden'}><div class="lbl">Качество Supertonic<small>Больше шагов — чище звук, но дольше подготовка фразы.</small></div>
         ${seg('stSteps', [[3, 'Быстро'], [5, 'Норма'], [8, 'Лучше']])}</div>
@@ -779,8 +803,7 @@ async function renderSettings() {
     st.unlock();
     const status = $('#st-status');
     try {
-      st.voice = settings.stVoice;
-      await st.prepare((t) => { if (t) status.textContent = t; });
+      await prepareSupertonic((t) => { if (t) status.textContent = t; });
       status.textContent = `Готова (${st.backend}). Проверяю…`;
       await st.speak('Hello! I will read your books aloud.');
       status.textContent = `Готова (${st.backend})`;
@@ -825,6 +848,12 @@ async function route() {
 
 function init() {
   applyLook();
+  if (stCrashed && settings.engine === 'supertonic' && !sessionStorage.getItem('er.stNoticed')) {
+    settings.engine = 'system';
+    saveSettings();
+    sessionStorage.setItem('er.stNoticed', '1');
+    setTimeout(() => toast('Supertonic не поместился в память и закрыл страницу. Включены голоса iPhone.', 6000), 400);
+  }
   document.querySelectorAll('[data-icon]').forEach((n) => { n.outerHTML = icon(n.dataset.icon); });
   $('#sheet-backdrop').addEventListener('click', closeSheet);
   window.addEventListener('hashchange', route);

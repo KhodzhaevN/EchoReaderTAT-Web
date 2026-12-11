@@ -204,6 +204,18 @@ def main():
         page.click("[data-seg=theme] button[data-v=dark]")
         print(" - настройки работают")
 
+        # 8б) Supertonic уронил вкладку (нехватка памяти на iPhone) → при следующем запуске голоса iPhone, без белого экрана
+        page.evaluate("""() => { const s = JSON.parse(localStorage.getItem('er.settings') || '{}'); s.engine = 'supertonic';
+          localStorage.setItem('er.settings', JSON.stringify(s)); localStorage.setItem('er.stLoading', String(Date.now())); }""")
+        page.reload()
+        page.wait_for_selector("text=не поместился в память")
+        assert page.evaluate("JSON.parse(localStorage.getItem('er.settings')).engine") == "system"
+        assert page.evaluate("localStorage.getItem('er.stLoading')") is None
+        page.click("[data-seg=engine] button[data-v=supertonic]")
+        page.wait_for_selector("text=Прошлая загрузка не поместилась")
+        page.click("[data-seg=engine] button[data-v=system]")
+        print(" - после падения Supertonic: голоса iPhone и понятная подсказка")
+
         # 9) удаление книги
         page.click("a[data-tab=library]")
         page.wait_for_selector(".book")

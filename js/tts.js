@@ -58,9 +58,17 @@ export class SystemVoice {
 }
 
 // ---------- Supertonic ----------
-const ORT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.0/dist/ort.webgpu.min.mjs';
-const ORT_WASM = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.0/dist/';
+const ORT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.min.mjs';
+const ORT_WASM = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 export const SUPERTONIC_REPO = 'https://huggingface.co/supertone-oss-archive/supertonic-3/resolve/aafc6e32416a594460b32413efc49d7fe4ce6d46';
+// Облегчённая модель (fp16, ~190 МБ вместо ~400 МБ) — для телефонов; считается на видеокарте (WebGPU).
+const SUPERTONIC_FP16 = 'https://huggingface.co/Kyumdroid/supertonic-3-quant/resolve/main/fp16/onnx';
+// Экономный режим загрузки: меньше промежуточных копий модели в памяти — iOS закрывает «тяжёлые» вкладки.
+const LOW_MEM = { graphOptimizationLevel: 'basic', enableCpuMemArena: false, enableMemPattern: false };
+
+export function isMobileSafari() {
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
 export const SUPERTONIC_VOICES = { M1: 'Мужской 1', M2: 'Мужской 2', M3: 'Мужской 3', M4: 'Мужской 4', M5: 'Мужской 5',
   F1: 'Женский 1', F2: 'Женский 2', F3: 'Женский 3', F4: 'Женский 4', F5: 'Женский 5' };
 
@@ -93,17 +101,25 @@ export class SupertonicVoice {
           ort.env.wasm.wasmPaths = ORT_WASM;
           ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
           helper.setOrt(ort);
-          const onnxDir = `${SUPERTONIC_REPO}/onnx`;
           const report = (name, i, n) => progress(`Скачиваю голос: часть ${i} из ${n} (${name})…`);
-          let res;
+          const mobile = isMobileSafari();
+          let res = null;
+          let lastErr = null;
           if (navigator.gpu) {
+            // на телефоне — облегчённая модель на видеокарте; на компьютере — полная
+            const dir = mobile ? SUPERTONIC_FP16 : `${SUPERTONIC_REPO}/onnx`;
             try {
-              res = await helper.loadTextToSpeech(onnxDir, { executionProviders: ['webgpu'], graphOptimizationLevel: 'all' }, report);
-              this.backend = 'WebGPU';
-            } catch (_) { res = null; }
+              res = await helper.loadTextToSpeech(dir, { executionProviders: ['webgpu'], ...LOW_MEM }, report);
+              this.backend = mobile ? 'WebGPU, fp16' : 'WebGPU';
+            } catch (e) { lastErr = e; res = null; }
           }
           if (!res) {
-            res = await helper.loadTextToSpeech(onnxDir, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }, report);
+            if (mobile) {
+              throw new Error(navigator.gpu
+                ? `видеокарта не справилась (${lastErr?.message || 'ошибка'})`
+                : 'на этом iPhone нет WebGPU — нужна свежая iOS. Полная модель на процессоре не помещается в память Safari');
+            }
+            res = await helper.loadTextToSpeech(`${SUPERTONIC_REPO}/onnx`, { executionProviders: ['wasm'], ...LOW_MEM }, report);
             this.backend = 'WASM';
           }
           this.tts = res.textToSpeech;
