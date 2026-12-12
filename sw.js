@@ -4,7 +4,9 @@
 // • Движок onnxruntime (vendor/ort/, ~29 МБ) кэшируется при первой загрузке в отдельный кэш.
 // • Ко всем ответам сайта добавляются заголовки COOP/COEP: без них браузер не даёт движку
 //   работать в несколько потоков (SharedArrayBuffer), а GitHub Pages свои заголовки ставить не умеет.
-const VERSION = 'er-0.3.0';
+const VERSION = 'er-0.3.1';
+// На iPhone изоляцию не включаем: в 4 потока синтез шёл медленнее (6.6 с против 2.5 с) и страница падала.
+const IOS = /iPhone|iPad|iPod/.test(self.navigator.userAgent) || (/Macintosh/.test(self.navigator.userAgent) && self.navigator.maxTouchPoints > 1);
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './js/app.js', './js/db.js', './js/text.js', './js/parsers.js', './js/translate.js', './js/tts.js', './js/sample.js',
@@ -36,7 +38,7 @@ self.addEventListener('activate', (e) => {
 
 /** Ответ с заголовками изоляции (сам кэш не меняем — заголовки добавляются при выдаче). */
 function isolate(res) {
-  if (!res || res.type === 'opaque' || res.type === 'opaqueredirect' || res.status === 0) return res;
+  if (IOS || !res || res.type === 'opaque' || res.type === 'opaqueredirect' || res.status === 0) return res;
   const h = new Headers(res.headers);
   h.set('Cross-Origin-Opener-Policy', 'same-origin');
   h.set('Cross-Origin-Embedder-Policy', 'require-corp');

@@ -67,7 +67,7 @@ const ORT_WASM = new URL('../vendor/ort/', import.meta.url).href;
 /** Сколько потоков дать движку: нужна изоляция страницы (COOP/COEP — их добавляет sw.js).
  *  Если iPhone однажды отказал в многопоточности, больше не пробуем (флаг er.noThreads). */
 export function threadCount() {
-  if (!self.crossOriginIsolated || localStorage.getItem('er.noThreads')) return 1;
+  if (isMobileSafari() || !self.crossOriginIsolated || localStorage.getItem('er.noThreads')) return 1;   // iPhone: потоки падают
   return Math.min(4, Math.max(2, navigator.hardwareConcurrency || 2));   // у iPhone 6 ядер; больше 4 выигрыша почти нет
 }
 export const SUPERTONIC_REPO = 'https://huggingface.co/supertone-oss-archive/supertonic-3/resolve/aafc6e32416a594460b32413efc49d7fe4ce6d46';
@@ -80,7 +80,7 @@ const SUPERTONIC_FP16 = new URL('../models/supertonic3-fp16', import.meta.url).h
 const LOW_MEM = { graphOptimizationLevel: 'basic', enableCpuMemArena: false, enableMemPattern: false };
 
 // Версия этого файла: app.js сверяет её со своей — если браузер подсунул старый tts.js из кэша, приложение обновится.
-export const TTS_VERSION = '0.3.0';
+export const TTS_VERSION = '0.3.1';
 
 // Журнал шагов загрузки Supertonic: если iOS закроет страницу, при следующем запуске видно, где это случилось.
 export function stLog(msg) {

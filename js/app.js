@@ -6,7 +6,7 @@ import { LANGS, lookupWord, translateText } from './translate.js';
 import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice, TTS_VERSION, audioTest, threadCount, deleteModelCache, memoryTest, modelCacheInfo, modelCached, stLog, stLogRead } from './tts.js';
 import { SAMPLE } from './sample.js';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.1';
 
 // ---------- иконки ----------
 const ICONS = {
@@ -812,7 +812,7 @@ async function renderSettings() {
     <details class="debug" id="debug-box" ${localStorage.getItem('er.debugOpen') ? 'open' : ''}>
       <summary class="section-title" style="cursor:pointer">Для отладки</summary>
       <div class="group">
-        <div class="field"><div class="lbl">Движок Supertonic<small>${self.crossOriginIsolated ? `Изоляция страницы включена · потоков: ${threadCount()}` : 'Один поток: многопоточность включится со следующего запуска приложения'}${localStorage.getItem('er.noThreads') ? ' · многопоточность отключена после сбоя' : ''}</small></div>
+        <div class="field"><div class="lbl">Движок Supertonic<small>${self.crossOriginIsolated ? `Изоляция страницы включена · потоков: ${threadCount()}` : (isIOS() ? 'Один поток: на iPhone в 4 потока синтез медленнее и страница падает' : 'Один поток: многопоточность включится со следующего запуска приложения')}${localStorage.getItem('er.noThreads') ? ' · многопоточность отключена после сбоя' : ''}</small></div>
           ${localStorage.getItem('er.noThreads') ? '<button class="btn small" id="threads-reset">Снова попробовать</button>' : ''}</div>
       <div class="field stack" ${isIOS() ? '' : 'hidden'}><div class="lbl">Где считать голос<small>«Процессор» — стабильно. На видеокарте быстрее, но в Safari на iPhone видеокарта вместе со звуком роняет страницу. Если между фразами паузы — поставьте качество «Быстро». После смены приложение перезапустится.</small></div>
         ${seg('stDevice', [['cpu', 'Процессор'], ['hybrid', 'Гибрид'], ['gpu', 'Видеокарта']])}</div>
