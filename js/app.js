@@ -3,10 +3,10 @@ import * as db from './db.js';
 import { parseFile } from './parsers.js';
 import { buildParagraphs, countWords, normWord, wordAt } from './text.js';
 import { LANGS, lookupWord, translateText } from './translate.js';
-import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice, TTS_VERSION, audioTest, deleteModelCache, memoryTest, modelCacheInfo, modelCached, stLog, stLogRead } from './tts.js';
+import { SUPERTONIC_VOICES, SupertonicVoice, SystemVoice, TTS_VERSION, audioTest, threadCount, deleteModelCache, memoryTest, modelCacheInfo, modelCached, stLog, stLogRead } from './tts.js';
 import { SAMPLE } from './sample.js';
 
-export const VERSION = '0.2.6';
+export const VERSION = '0.3.0';
 
 // ---------- иконки ----------
 const ICONS = {
@@ -71,20 +71,30 @@ const engines = { system: new SystemVoice(), supertonic: new SupertonicVoice() }
 const ST_FLAG = 'er.stLoading';
 let stCrashed = localStorage.getItem('er.stCrashed') === '1';
 if (localStorage.getItem(ST_FLAG)) {
+  const threads = Number(localStorage.getItem(ST_FLAG).split(':')[1]) || 1;
   localStorage.removeItem(ST_FLAG);
-  localStorage.setItem('er.stCrashed', '1');
-  stCrashed = true;
+  if (threads > 1 && !localStorage.getItem('er.noThreads')) {
+    // упало в многопоточном режиме — дальше один поток (так голос уже работал без сбоев), сам режим не блокируем
+    localStorage.setItem('er.noThreads', '1');
+    stLog(`прошлая загрузка в ${threads} потока закрыла страницу — дальше один поток`);
+  } else {
+    localStorage.setItem('er.stCrashed', '1');
+    stCrashed = true;
+  }
 }
 async function prepareSupertonic(progress) {
   const st = engines.supertonic;
   st.voice = settings.stVoice;
   st.steps = settings.stSteps;
   st.device = settings.stDevice || 'cpu';
-  localStorage.setItem(ST_FLAG, String(Date.now()));
+  localStorage.setItem(ST_FLAG, `${Date.now()}:${settings.stDevice === 'cpu' || !settings.stDevice ? threadCount() : 1}`);
   try {
     await st.prepare(progress);
     localStorage.removeItem('er.stCrashed');
     stCrashed = false;
+  } catch (e) {
+    if (e?.reloadNeeded) { toast(e.message, 4000); setTimeout(() => location.reload(), 1800); }
+    throw e;
   } finally {
     localStorage.removeItem(ST_FLAG);
   }
@@ -655,7 +665,9 @@ async function wordSheet(word, sentence, ctx = {}) {
 
 function speakWord(word, info) {
   if (info?.audio) {
-    const a = new Audio(info.audio);
+    const a = new Audio();
+    a.crossOrigin = 'anonymous';             // страница изолирована (COEP): чужое аудио — только через CORS
+    a.src = info.audio;
     a.play().catch(() => engines.system.speak(word).catch(() => {}));
     return;
   }
@@ -764,13 +776,8 @@ async function renderSettings() {
       <div class="field" ${settings.engine === 'supertonic' ? '' : 'hidden'}><div class="lbl">Модель Supertonic<small class="st-status" id="st-status">${st.tts ? `Готова (${st.backend})` : stCrashed
           ? 'Прошлая загрузка не поместилась в память и закрыла страницу. Можно попробовать ещё раз — закройте другие вкладки и приложения.'
           : cached ? 'Скачана. После каждого запуска приложения её нужно загрузить в память — секунд 10–20, без интернета.'
-            : 'Не скачана. На iPhone — облегчённая версия (~190 МБ), лучше по Wi-Fi; потом работает без интернета.'}</small>
-          ${log.length || settings.engine === 'supertonic' ? `<details style="margin-top:6px" ${localStorage.getItem('er.logOpen') ? 'open' : ''} id="st-log-box"><summary style="font-size:13px;color:var(--dim)">Журнал загрузки</summary><pre id="st-log" style="font-size:11px;white-space:pre-wrap;color:var(--dim);margin:6px 0 0">${esc(log.join('\n'))}</pre></details>` : ''}</div>
+            : 'Не скачана. На iPhone — облегчённая версия (~190 МБ), лучше по Wi-Fi; потом работает без интернета.'}</small></div>
         <button class="btn small" id="st-load">${st.tts ? 'Проверить' : cached ? 'Загрузить' : 'Скачать'}</button></div>
-      <div class="field stack" ${settings.engine === 'supertonic' && isIOS() ? '' : 'hidden'}><div class="lbl">Где считать голос<small>«Процессор» — стабильно. На видеокарте быстрее, но в Safari на iPhone видеокарта вместе со звуком роняет страницу. Если между фразами паузы — поставьте качество «Быстро». После смены приложение перезапустится.</small></div>
-        ${seg('stDevice', [['cpu', 'Процессор'], ['hybrid', 'Гибрид'], ['gpu', 'Видеокарта']])}</div>
-      <div class="field" ${settings.engine === 'supertonic' ? '' : 'hidden'}><div class="lbl">Тест памяти<small id="mt-status">Для отладки падений. «Без звука»: минута покоя и 10 фраз. «Звук»: 8 фраз вслух через &lt;audio&gt;. «Звук 2»: то же через Web Audio. Итог — в «Журнале загрузки».</small></div>
-        <div style="display:flex;flex-direction:column;gap:6px"><button class="btn small" id="mt-run">Без звука</button><button class="btn small" id="mt-audio">Звук</button><button class="btn small" id="mt-audio2">Звук 2</button></div></div>
       <div class="field stack" ${settings.engine === 'supertonic' ? '' : 'hidden'}><div class="lbl">Качество Supertonic<small>Больше шагов — чище звук, но дольше подготовка фразы.</small></div>
         ${seg('stSteps', [[3, 'Быстро'], [5, 'Норма'], [8, 'Лучше']])}</div>
       <div class="field"><div class="lbl">Скорость чтения</div>${seg('rate', [[0.8, '0.8'], [0.9, '0.9'], [1, '1'], [1.1, '1.1'], [1.25, '1.25']])}</div>
@@ -801,6 +808,20 @@ async function renderSettings() {
         <button class="btn small" id="st-del" style="color:var(--bad)">Удалить</button></div>
     </div>
     <p class="note">Книги и словарь хранятся только на этом устройстве. Для перевода нужен интернет; уже переведённые слова и фразы открываются и без него.</p>
+
+    <details class="debug" id="debug-box" ${localStorage.getItem('er.debugOpen') ? 'open' : ''}>
+      <summary class="section-title" style="cursor:pointer">Для отладки</summary>
+      <div class="group">
+        <div class="field"><div class="lbl">Движок Supertonic<small>${self.crossOriginIsolated ? `Изоляция страницы включена · потоков: ${threadCount()}` : 'Один поток: многопоточность включится со следующего запуска приложения'}${localStorage.getItem('er.noThreads') ? ' · многопоточность отключена после сбоя' : ''}</small></div>
+          ${localStorage.getItem('er.noThreads') ? '<button class="btn small" id="threads-reset">Снова попробовать</button>' : ''}</div>
+      <div class="field stack" ${isIOS() ? '' : 'hidden'}><div class="lbl">Где считать голос<small>«Процессор» — стабильно. На видеокарте быстрее, но в Safari на iPhone видеокарта вместе со звуком роняет страницу. Если между фразами паузы — поставьте качество «Быстро». После смены приложение перезапустится.</small></div>
+        ${seg('stDevice', [['cpu', 'Процессор'], ['hybrid', 'Гибрид'], ['gpu', 'Видеокарта']])}</div>
+      <div class="field" ${settings.engine === 'supertonic' ? '' : 'hidden'}><div class="lbl">Тест памяти<small id="mt-status">Для отладки падений. «Без звука»: минута покоя и 10 фраз. «Звук»: 8 фраз вслух через &lt;audio&gt;. «Звук 2»: то же через Web Audio. Итог — в «Журнале загрузки».</small></div>
+        <div style="display:flex;flex-direction:column;gap:6px"><button class="btn small" id="mt-run">Без звука</button><button class="btn small" id="mt-audio">Звук</button><button class="btn small" id="mt-audio2">Звук 2</button></div></div>
+        <div class="field stack"><div class="lbl">Журнал загрузки голоса
+          <details style="margin-top:6px" ${localStorage.getItem('er.logOpen') ? 'open' : ''} id="st-log-box"><summary style="font-size:13px;color:var(--dim)">Показать</summary><pre id="st-log" style="font-size:11px;white-space:pre-wrap;color:var(--dim);margin:6px 0 0">${esc(log.join('\n')) || 'пусто'}</pre></details></div></div>
+      </div>
+    </details>
   </div>`;
 
   app().querySelectorAll('[data-seg]').forEach((g) => g.addEventListener('click', (e) => {
@@ -839,6 +860,10 @@ async function renderSettings() {
     }
     btn.disabled = false;
   });
+  $('#debug-box')?.addEventListener('toggle', (e) => {
+    if (e.currentTarget.open) localStorage.setItem('er.debugOpen', '1'); else localStorage.removeItem('er.debugOpen');
+  });
+  $('#threads-reset')?.addEventListener('click', () => { localStorage.removeItem('er.noThreads'); location.reload(); });
   $('#st-log-box')?.addEventListener('toggle', (e) => {
     if (e.currentTarget.open) localStorage.setItem('er.logOpen', '1'); else localStorage.removeItem('er.logOpen');
   });
@@ -853,6 +878,7 @@ async function renderSettings() {
     if (withSound) st.unlock();          // звук разблокируем только в тесте звука
     localStorage.setItem('er.logOpen', '1');
     $('#st-log-box')?.setAttribute('open', '');
+    $('#debug-box')?.setAttribute('open', '');
     const status = $('#mt-status');
     try {
       st.voice = settings.stVoice;

@@ -53,6 +53,13 @@ jobs:
           mkdir _site
           cp -r index.html styles.css manifest.webmanifest sw.js js vendor icons _site/
           touch _site/.nojekyll
+      - name: Движок onnxruntime-web со своего сайта (нужно для многопоточности)
+        run: |
+          npm pack onnxruntime-web@1.31.1 --silent
+          tar xzf onnxruntime-web-1.31.1.tgz
+          mkdir -p _site/vendor/ort
+          cp package/dist/ort.webgpu.min.mjs package/dist/ort-wasm-simd-threaded.asyncify.mjs package/dist/ort-wasm-simd-threaded.asyncify.wasm _site/vendor/ort/
+          ls -la _site/vendor/ort
       - name: Голос Supertonic для iPhone (веса отдельными файлами)
         run: |
           pip install onnx

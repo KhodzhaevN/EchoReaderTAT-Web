@@ -216,6 +216,30 @@ def main():
         page.click("[data-seg=engine] button[data-v=system]")
         print(" - после падения Supertonic: голоса iPhone и понятная подсказка")
 
+        # 8б2) упало в многопоточном режиме → дальше один поток, Supertonic не блокируется
+        page.evaluate("() => { localStorage.removeItem('er.stCrashed'); localStorage.removeItem('er.noThreads'); localStorage.setItem('er.stLoading', Date.now() + ':4'); }")
+        page.goto(base + "#/library")
+        page.reload()
+        page.wait_for_selector("a[data-tab=settings]")
+        assert page.evaluate("localStorage.getItem('er.noThreads')") == "1"
+        assert page.evaluate("localStorage.getItem('er.stCrashed')") is None
+        assert page.evaluate("localStorage.getItem('er.stLoading')") is None
+
+        # 8б3) отладочные настройки спрятаны в свёрнутый раздел «Для отладки»
+        page.click("a[data-tab=settings]")
+        page.wait_for_selector("#debug-box", state="attached")
+        assert page.evaluate("document.querySelector('#debug-box').open") is False
+        assert page.is_visible("#mt-run") is False
+        assert page.evaluate("!!document.querySelector('#debug-box #st-log-box') && !!document.querySelector('#debug-box [data-seg=stDevice]')")
+        page.click("#debug-box summary")
+        page.wait_for_selector("text=многопоточность отключена после сбоя")
+        page.screenshot(path=os.path.join(SHOTS, "6b_debug.png"), full_page=True)
+        page.click("#threads-reset")
+        page.wait_for_timeout(1000)
+        assert page.evaluate("localStorage.getItem('er.noThreads')") is None
+        page.evaluate("localStorage.removeItem('er.debugOpen')")
+        print(" - сбой в многопоточном режиме: дальше один поток; отладка спрятана")
+
         # 8в) удаление скачанного голоса: только кэш модели, книги остаются
         page.evaluate("""async () => { const c = await caches.open('er-models');
           await c.put('https://huggingface.co/x/vector_estimator.onnx', new Response(new Uint8Array(3 * 1048576), { headers: { 'content-length': String(3 * 1048576) } })); }""")

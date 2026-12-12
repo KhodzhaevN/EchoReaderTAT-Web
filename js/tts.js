@@ -59,8 +59,17 @@ export class SystemVoice {
 }
 
 // ---------- Supertonic ----------
-const ORT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.min.mjs';
-const ORT_WASM = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
+// onnxruntime-web 1.31.1 лежит на нашем же сайте (кладёт GitHub Actions): для многопоточности браузер требует,
+// чтобы рабочие потоки движка грузились с того же адреса, что и страница.
+const ORT_URL = new URL('../vendor/ort/ort.webgpu.min.mjs', import.meta.url).href;
+const ORT_WASM = new URL('../vendor/ort/', import.meta.url).href;
+
+/** Сколько потоков дать движку: нужна изоляция страницы (COOP/COEP — их добавляет sw.js).
+ *  Если iPhone однажды отказал в многопоточности, больше не пробуем (флаг er.noThreads). */
+export function threadCount() {
+  if (!self.crossOriginIsolated || localStorage.getItem('er.noThreads')) return 1;
+  return Math.min(4, Math.max(2, navigator.hardwareConcurrency || 2));   // у iPhone 6 ядер; больше 4 выигрыша почти нет
+}
 export const SUPERTONIC_REPO = 'https://huggingface.co/supertone-oss-archive/supertonic-3/resolve/aafc6e32416a594460b32413efc49d7fe4ce6d46';
 // Облегчённая модель (fp16, ~190 МБ вместо ~400 МБ) — для телефонов; считается на видеокарте (WebGPU).
 // Лежит рядом с приложением (собирается в GitHub Actions: tools/build_models.py) и устроена особым образом:
@@ -71,7 +80,7 @@ const SUPERTONIC_FP16 = new URL('../models/supertonic3-fp16', import.meta.url).h
 const LOW_MEM = { graphOptimizationLevel: 'basic', enableCpuMemArena: false, enableMemPattern: false };
 
 // Версия этого файла: app.js сверяет её со своей — если браузер подсунул старый tts.js из кэша, приложение обновится.
-export const TTS_VERSION = '0.2.6';
+export const TTS_VERSION = '0.3.0';
 
 // Журнал шагов загрузки Supertonic: если iOS закроет страницу, при следующем запуске видно, где это случилось.
 export function stLog(msg) {
@@ -253,6 +262,7 @@ export async function modelCacheInfo() {
 /** Удалить скачанный голос (и остатки прошлых неудачных загрузок). */
 export async function deleteModelCache() {
   try { await caches.delete(MODEL_CACHE); } catch (_) { /* нет кэша — нечего удалять */ }
+  try { await caches.delete('er-engine'); } catch (_) { /* движок onnxruntime (~29 МБ) нужен только этому голосу */ }
   localStorage.removeItem('er.stLog');
 }
 
@@ -363,7 +373,7 @@ export class SupertonicVoice {
           installProbes();
           const ort = await import(/* @vite-ignore */ ORT_URL);
           ort.env.wasm.wasmPaths = ORT_WASM;
-          ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+          ort.env.wasm.numThreads = threadCount();
           helper.setOrt(ort);
           this.ort = ort;
           stLog(`загрузка: начало · v${TTS_VERSION} · режим ${isMobileSafari() ? this.device : 'компьютер'} ${memLine()}`);
@@ -372,7 +382,19 @@ export class SupertonicVoice {
           let lastErr = null;
           if (mobile && this.device === 'cpu') {
             // только процессор: видеокарту не трогаем вообще (на iPhone видеокарта + звук роняют страницу)
-            res = await loadModel(helper, ort, SUPERTONIC_FP16, { executionProviders: ['wasm'], graphOptimizationLevel: 'all', cpu: true }, progress, true);
+            try {
+              res = await loadModel(helper, ort, SUPERTONIC_FP16, { executionProviders: ['wasm'], graphOptimizationLevel: 'all', cpu: true }, progress, true);
+            } catch (e) {
+              if (ort.env.wasm.numThreads > 1) {
+                // многопоточный движок не запустился (iPhone может не дать памяти под общие потоки) — дальше один поток
+                localStorage.setItem('er.noThreads', '1');
+                stLog(`многопоточность не запустилась: ${e?.message || e} — переключаюсь на один поток`);
+                const err = new Error('Многопоточность не поддерживается — приложение перезапустится с одним потоком');
+                err.reloadNeeded = true;
+                throw err;
+              }
+              throw e;
+            }
             this.backend = `процессор, fp16${ort.env.wasm.numThreads > 1 ? `, ${ort.env.wasm.numThreads} потока` : ''}`;
           } else if (navigator.gpu) {
             // на телефоне — облегчённая модель на видеокарте; на компьютере — полная
