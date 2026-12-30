@@ -1,0 +1,1086 @@
+# Порядок частей речи по корпусу Брауна (F. Kučera, W. N. Francis, 1964/1979): считается командой из build_dict.py
+about	предл. нареч. гл.
+about-face	гл. сущ.
+above	предл. нареч. прил. сущ.
+abstract	прил. гл. сущ.
+accessory	сущ. прил.
+accost	гл. сущ.
+ache	гл. сущ.
+across	предл. нареч.
+adamant	прил. сущ.
+adept	прил. сущ.
+adolescent	сущ. прил.
+affect	гл. сущ.
+affix	гл. сущ.
+affluent	прил. сущ.
+agglomerate	гл. сущ.
+aggregate	прил. сущ. гл.
+ahead	нареч. прил.
+ajar	нареч. прил.
+alert	прил. гл. сущ.
+alien	прил. сущ.
+alight	прил. гл.
+alike	нареч. прил.
+alone	нареч. прил.
+aloof	нареч. прил.
+alternate	прил. гл. сущ.
+amble	гл. сущ.
+animate	гл. прил.
+arrest	гл. сущ.
+assay	гл. сущ.
+associate	гл. сущ. прил.
+astride	предл. нареч.
+attribute	гл. сущ.
+augment	гл. сущ.
+avail	гл. сущ.
+babble	гл. сущ.
+backstage	нареч. прил.
+backward	нареч. прил.
+baffle	гл. сущ.
+balk	гл. сущ.
+bang	гл. сущ. нареч.
+bankrupt	прил. гл. сущ.
+barb	гл. сущ.
+baroque	прил. сущ.
+base	гл. сущ. прил.
+bathe	гл. сущ.
+batter	гл. сущ.
+bawl	гл. сущ.
+bay	сущ. гл. прил.
+bear	гл. сущ.
+beat	гл. сущ.
+becoming	сущ. прил.
+beetle	прил. сущ. гл.
+before	союз предл. нареч.
+behind	предл. нареч. сущ.
+being	гл. сущ.
+belch	гл. сущ.
+belligerent	прил. сущ.
+bellow	гл. сущ.
+bend	гл. сущ.
+beneath	предл. нареч.
+bet	гл. сущ.
+bevel	гл. сущ. прил.
+beyond	предл. нареч. сущ.
+bicker	гл. сущ.
+bifocal	сущ. прил.
+bilk	гл. сущ.
+binomial	прил. сущ.
+bite	гл. сущ.
+blame	гл. сущ.
+blare	гл. сущ.
+blaze	гл. сущ.
+bleach	гл. сущ.
+blight	гл. сущ.
+blindfold	гл. прил. нареч.
+blink	гл. сущ.
+blonde	прил. сущ.
+blooming	сущ. прил.
+blow	гл. сущ.
+bluff	сущ. прил. гл.
+blur	гл. сущ.
+blush	гл. сущ.
+boast	гл. сущ.
+bob	гл. сущ.
+boil	гл. сущ.
+bolster	гл. сущ.
+bore	гл. сущ.
+bother	гл. сущ.
+bounce	гл. сущ. нареч.
+bound	гл. сущ. прил.
+bracing	сущ. прил.
+brag	гл. сущ.
+braid	гл. сущ.
+break	гл. сущ.
+bribe	гл. сущ.
+brilliant	прил. сущ.
+bristle	гл. сущ.
+broach	гл. сущ.
+broil	гл. сущ.
+brook	сущ. гл.
+buckle	гл. сущ.
+build	гл. сущ.
+bump	гл. сущ. нареч.
+burgeon	гл. сущ.
+burn	гл. сущ.
+burst	гл. сущ.
+buzz	гл. сущ.
+bypass	гл. сущ.
+cackle	гл. сущ.
+call	гл. сущ.
+caloric	прил. сущ.
+camouflage	гл. сущ.
+cancel	гл. сущ.
+cant	гл. сущ. прил.
+capture	гл. сущ.
+cardinal	сущ. прил.
+caress	гл. сущ.
+caricature	гл. сущ.
+carp	гл. сущ.
+cascade	гл. сущ.
+catapult	гл. сущ.
+catch	гл. сущ.
+cause	гл. сущ.
+censor	гл. сущ.
+chafe	гл. сущ.
+chant	гл. сущ.
+characteristic	сущ. прил.
+chat	гл. сущ.
+cheat	гл. сущ.
+chemical	сущ. прил.
+chew	гл. сущ.
+chic	прил. сущ.
+choke	гл. сущ.
+chop	гл. сущ.
+chortle	гл. сущ.
+chuckle	гл. сущ. прил.
+chug	гл. сущ.
+churn	гл. сущ.
+civilian	прил. сущ.
+clamber	гл. сущ.
+clamp	гл. сущ.
+clap	гл. сущ.
+clasp	гл. сущ.
+clatter	гл. сущ.
+cleanly	нареч. прил.
+clench	гл. сущ.
+click	гл. сущ.
+climb	гл. сущ.
+clinch	гл. сущ.
+clockwise	нареч. прил.
+clog	гл. сущ.
+close	гл. нареч. прил. сущ.
+clutch	гл. сущ.
+clutter	гл. сущ.
+co-ordinate	гл. прил. сущ.
+coddle	гл. сущ.
+collapse	гл. сущ.
+combine	гл. сущ.
+commonplace	прил. сущ. гл.
+compact	прил. сущ. гл.
+complex	прил. сущ.
+composite	прил. сущ.
+compress	гл. сущ.
+con	сущ. гл. прил.
+concentrate	гл. сущ.
+concurrent	прил. сущ.
+conduct	гл. сущ.
+confederate	прил. сущ. гл.
+conjugate	сущ. гл. прил.
+conscript	гл. сущ. прил.
+consort	гл. сущ.
+constant	прил. сущ.
+contemporary	прил. сущ.
+continent	сущ. прил.
+contraceptive	сущ. прил.
+contrary	прил. сущ. нареч.
+convert	гл. сущ.
+convict	гл. сущ.
+cook	гл. сущ.
+corporal	сущ. прил.
+correlate	гл. сущ.
+cosmetic	сущ. прил.
+cosmopolitan	прил. сущ.
+cough	гл. сущ.
+counter	сущ. нареч. гл. прил.
+counterbalance	гл. сущ.
+cover	гл. сущ.
+covert	прил. сущ.
+crack	гл. сущ. прил.
+cram	гл. сущ.
+crash	гл. сущ. нареч.
+craze	гл. сущ.
+creak	гл. сущ.
+cripple	гл. сущ.
+croon	гл. сущ.
+cross	гл. сущ. прил.
+cruise	гл. сущ.
+crumple	гл. сущ.
+crush	гл. сущ.
+cry	гл. сущ.
+cunning	прил. сущ.
+curl	гл. сущ.
+current	прил. сущ.
+curse	гл. сущ.
+dab	гл. сущ.
+dainty	прил. сущ.
+damn	гл. сущ.
+damp	прил. сущ. гл.
+dandy	прил. сущ.
+darn	гл. сущ. прил.
+dart	гл. сущ.
+daze	гл. сущ.
+dazzle	гл. сущ.
+decadent	прил. сущ.
+decimal	сущ. прил.
+decline	гл. сущ.
+decrease	гл. сущ.
+defensive	прил. сущ.
+delay	гл. сущ.
+deltoid	сущ. прил.
+delve	гл. сущ.
+dent	гл. сущ.
+deploy	гл. сущ.
+derelict	сущ. прил.
+designate	гл. прил.
+despatch	гл. сущ.
+despite	предл. сущ.
+devise	гл. сущ.
+diabetic	прил. сущ.
+dial	гл. сущ.
+dictate	гл. сущ.
+dietary	прил. сущ.
+differential	прил. сущ.
+diffuse	гл. прил.
+digestive	прил. сущ.
+din	гл. сущ.
+discard	гл. сущ.
+discredit	гл. сущ.
+discriminate	гл. прил.
+disdain	гл. сущ.
+disguise	гл. сущ.
+disgust	гл. сущ.
+disillusion	гл. сущ.
+dislike	гл. сущ.
+disregard	гл. сущ.
+dissolve	гл. сущ.
+divide	гл. сущ.
+divine	прил. сущ. гл.
+do-it-yourself	прил. сущ.
+documentary	сущ. прил.
+dodge	гл. сущ.
+dole	гл. сущ.
+don	гл. сущ.
+doom	гл. сущ.
+double	прил. гл. сущ. нареч.
+downhill	нареч. прил. сущ.
+downright	нареч. прил.
+downstairs	нареч. прил.
+doze	гл. сущ.
+drab	прил. сущ.
+drag	гл. сущ.
+drape	гл. сущ.
+draw	гл. сущ.
+drawl	гл. сущ.
+drip	гл. сущ.
+drive	гл. сущ.
+droop	гл. сущ.
+drop	гл. сущ.
+drowse	гл. сущ.
+duck	гл. сущ.
+dummy	прил. сущ.
+dump	гл. сущ.
+duplicate	гл. прил. сущ.
+dye	гл. сущ.
+eastward	нареч. прил. сущ.
+ebb	гл. сущ.
+editorial	сущ. прил.
+either	союз мест. нареч.
+elder	сущ. прил.
+elect	гл. прил. сущ.
+embrace	гл. сущ.
+empiric	прил. сущ.
+employ	гл. сущ.
+enamel	гл. сущ.
+encounter	гл. сущ.
+enervate	гл. прил.
+engineering	сущ. прил.
+enough	нареч. прил. сущ.
+entail	гл. сущ.
+enthralling	прил. сущ.
+envy	гл. сущ.
+equivalent	прил. сущ.
+erect	гл. прил. нареч.
+erudite	прил. сущ.
+escape	гл. сущ.
+escort	гл. сущ.
+estimate	гл. сущ.
+except	предл. гл. союз
+excise	сущ. гл.
+executive	сущ. прил.
+exhaust	гл. сущ.
+expectant	прил. сущ.
+expedite	гл. прил.
+exploit	гл. сущ.
+expose	гл. сущ.
+express	гл. сущ. прил. нареч.
+exquisite	прил. сущ.
+extra	прил. нареч. сущ.
+extract	гл. сущ.
+extreme	прил. сущ.
+faint	прил. гл. сущ.
+fair	прил. сущ. нареч.
+fall	гл. сущ.
+far	нареч. прил. сущ.
+farther	нареч. прил.
+fascist	прил. сущ.
+fast	нареч. прил. сущ. гл.
+fathom	гл. сущ.
+fawn	гл. сущ. прил.
+feed	гл. сущ.
+feline	прил. сущ.
+fell	гл. прил. сущ.
+felt	гл. сущ.
+ferment	гл. сущ.
+ferret	гл. сущ.
+fight	гл. сущ.
+file	гл. сущ.
+finance	гл. сущ.
+fine	прил. сущ. нареч. гл.
+finish	гл. сущ.
+first	нареч.  прил. сущ.
+first-class	прил. сущ. нареч.
+fit	гл. сущ. прил.
+fitting	прил. сущ.
+five	сущ. гл.
+flail	гл. сущ.
+flamboyant	прил. сущ.
+flank	гл. сущ.
+flap	гл. сущ.
+flat	прил. сущ. нареч. гл.
+flex	гл. сущ.
+flick	гл. сущ.
+flicker	гл. сущ.
+flimsy	прил. сущ.
+fling	гл. сущ.
+flip	гл. сущ.
+flirt	гл. сущ.
+float	гл. сущ.
+flop	гл. сущ.
+flourish	гл. сущ.
+flush	гл. прил. сущ.
+flutter	гл. сущ.
+fly	гл. сущ. прил.
+fold	гл. сущ.
+forfeit	гл. сущ. прил.
+forthcoming	прил. сущ.
+forward	нареч. прил. гл. сущ.
+frail	прил. сущ.
+fray	гл. сущ.
+fret	гл. сущ.
+froth	гл. сущ.
+frown	гл. сущ.
+fry	гл. сущ.
+further	нареч. прил. гл.
+fuss	гл. сущ.
+gamble	гл. сущ.
+gasp	гл. сущ.
+gaudy	прил. сущ.
+gaze	гл. сущ.
+gilt	прил. сущ.
+glare	гл. сущ.
+gleam	гл. сущ.
+glide	гл. сущ.
+glint	гл. сущ.
+glower	гл. сущ.
+glue	гл. сущ.
+goad	гл. сущ.
+goddamn	прил. межд.
+gouge	гл. сущ.
+grab	гл. сущ.
+grant	гл. сущ.
+grapple	гл. сущ.
+grasp	гл. сущ.
+greek	прил. сущ.
+grimace	гл. сущ.
+grin	гл. сущ.
+groan	гл. сущ.
+grotesque	прил. сущ.
+grown-up	прил. сущ.
+grumble	гл. сущ.
+grunt	гл. сущ.
+guarantee	гл. сущ.
+guess	гл. сущ.
+guide	гл. сущ.
+gull	гл. сущ.
+gush	гл. сущ.
+hack	гл. сущ. прил.
+hail	гл. сущ.
+half-way	нареч. прил.
+halt	гл. сущ. 
+handicap	гл. сущ.
+handle	гл. сущ.
+hang	гл. сущ.
+haphazard	прил. сущ.
+harangue	гл. сущ.
+harrow	гл. сущ.
+hate	гл. сущ.
+haul	гл. сущ.
+haunt	гл. сущ.
+head-on	нареч. прил.
+heathen	прил. сущ.
+heave	гл. сущ.
+hebrew	прил. сущ.
+heed	гл. сущ.
+help	гл. сущ.
+hide	гл. сущ.
+hind	прил. сущ.
+hinder	гл. прил.
+hire	гл. сущ.
+hit	гл. сущ.
+hitch	гл. сущ.
+hobble	гл. сущ.
+hoist	гл. сущ.
+hold	гл. сущ.
+hollow	прил. сущ. нареч. гл.
+homeward	нареч. прил.
+hook	гл. сущ.
+hoot	гл. сущ.
+hop	гл. сущ.
+horizontal	прил. сущ.
+huddle	гл. сущ.
+hug	гл. сущ.
+humanitarian	прил. сущ.
+hunt	гл. сущ.
+hurl	гл. сущ.
+hurry	гл. сущ.
+hurt	гл. сущ.
+hustle	гл. сущ.
+ideal	прил. сущ.
+illiterate	прил. сущ.
+imperative	прил. сущ.
+impress	гл. сущ.
+imprint	гл. сущ.
+impromptu	прил. сущ. нареч.
+inboard	нареч. прил.
+incense	гл. сущ.
+incline	гл. сущ.
+incoming	прил. сущ.
+incorporate	гл. прил.
+increase	гл. сущ.
+inferior	прил. сущ.
+infinite	прил. сущ.
+infinitesimal	прил. сущ.
+initiate	гл. сущ. прил.
+inland	нареч. прил. сущ.
+innocent	прил. сущ.
+insert	гл. сущ.
+inside	предл. нареч. сущ. прил.
+integral	прил. сущ.
+integrate	гл. прил.
+intercept	гл. сущ.
+intermediate	прил. сущ.
+intimate	прил. гл. сущ.
+invariant	прил. сущ.
+inverse	прил. сущ.
+invert	гл. сущ.
+inward	нареч. прил. сущ.
+italic	сущ. прил.
+itch	гл. сущ.
+jab	гл. сущ.
+jade	гл. сущ.
+jam	гл. сущ.
+jangle	гл. сущ.
+jerk	гл. сущ.
+jest	гл. сущ.
+jingle	гл. сущ.
+jitter	сущ. гл.
+jolt	гл. сущ.
+jot	гл. сущ.
+juggle	гл. сущ.
+jump	гл. сущ.
+jut	гл. сущ.
+kick	гл. сущ.
+kiss	гл. сущ.
+knock	гл. сущ.
+lag	гл. сущ.
+lam	гл. сущ.
+languish	гл. сущ.
+lash	гл. сущ.
+last	гл. нареч. сущ. прил.
+latin	прил. сущ.
+laugh	гл. сущ.
+lay	гл. прил. сущ.
+lead	гл. сущ.
+lean	гл. прил. сущ.
+leap	гл. сущ.
+least	нареч. прил.
+leave	гл. сущ.
+leer	гл. сущ.
+leisurely	нареч. прил.
+lift	гл. сущ.
+light-weight	прил. сущ.
+lilt	гл. сущ.
+limit	гл. сущ.
+limp	прил. гл. сущ.
+liquid	сущ. прил.
+livery	сущ. прил.
+lob	сущ. гл.
+lock	гл. сущ.
+long-distance	сущ. прил.
+look	гл. сущ.
+loom	гл. сущ.
+loot	гл. сущ.
+lop	гл. сущ.
+low-down	сущ. прил.
+low-grade	сущ. прил.
+lug	гл. сущ.
+lurch	гл. сущ.
+lure	гл. сущ.
+lyric	сущ. прил.
+magic	прил. сущ.
+main	прил. сущ.
+malign	гл. прил.
+mammoth	прил. сущ.
+manifest	гл. прил. сущ.
+manufacture	гл. сущ.
+mar	гл. сущ.
+march	гл. сущ.
+mark	гл. сущ.
+maroon	прил. гл. сущ.
+marvel	гл. сущ.
+masculine	прил. сущ.
+mash	гл. сущ.
+masquerade	гл. сущ.
+massacre	гл. сущ.
+massage	гл. сущ.
+match	гл. сущ.
+maximum	прил. сущ.
+meander	гл. сущ.
+mellow	гл. прил.
+memorial	прил. сущ. гл.
+mend	гл. сущ.
+mention	гл. сущ.
+mercenary	сущ. прил.
+mere	прил. сущ.
+mew	гл. сущ.
+middle	прил. сущ. гл.
+midway	нареч. сущ.
+miss	гл. сущ.
+mix	гл. сущ.
+moan	гл. сущ.
+mock	гл. прил. сущ.
+mod	сущ. прил.
+moderate	прил. сущ. гл.
+moor	гл. сущ.
+mop	гл. сущ.
+moral	прил. сущ.
+moslem	прил. сущ.
+most	нареч. прил.
+mottle	гл. сущ.
+mount	гл. сущ.
+move	гл. сущ.
+much	нареч. прил. сущ.
+muck	гл. сущ.
+muffle	гл. сущ.
+mumble	гл. сущ.
+murmur	гл. сущ.
+muster	гл. сущ.
+mutter	гл. сущ.
+myriad	прил. сущ.
+mystic	сущ. прил.
+nag	гл. сущ.
+nagging	сущ. прил.
+nationalist	прил. сущ.
+nay	нареч. сущ.
+near	предл. нареч. гл. прил.
+need	гл. сущ.
+neglect	гл. сущ.
+nettle	гл. сущ.
+next	нареч. предл. прил. сущ.
+nightly	нареч. прил.
+nod	гл. сущ.
+nondescript	прил. сущ.
+note	гл. сущ.
+notice	гл. сущ.
+nude	прил. сущ.
+nudge	гл. сущ.
+nutritive	прил. сущ.
+ocular	прил. сущ.
+offensive	прил. сущ.
+offer	гл. сущ.
+official	сущ. прил.
+offset	гл. сущ.
+offshore	нареч. прил.
+ogle	гл. сущ.
+oncoming	прил. сущ.
+one	мест. сущ. прил.
+only	нареч. прил. союз
+onward	нареч. прил.
+ooze	гл. сущ.
+orderly	прил. сущ.
+orient	гл. сущ. прил.
+original	прил. сущ.
+other	мест. прил. нареч.
+ottoman	прил. сущ.
+outside	предл. нареч. прил. сущ.
+outspread	гл. сущ. прил.
+overall	прил. сущ. нареч.
+overflow	гл. сущ.
+overheat	гл. сущ.
+overlay	гл. сущ.
+overload	гл. сущ.
+overnight	нареч. прил.
+overreach	гл. сущ.
+overthrow	гл. сущ.
+overturn	гл. сущ.
+overweight	прил. сущ. гл.
+pack	гл. сущ.
+paint	гл. сущ.
+pale	прил. гл. сущ.
+pasty	прил. сущ.
+pat	гл. сущ. нареч. прил.
+patent	сущ. гл. прил.
+patient	сущ. прил.
+pause	гл. сущ.
+pay	гл. сущ.
+peck	гл. сущ.
+pedestrian	сущ. прил.
+peek	гл. сущ.
+peel	гл. сущ.
+peer	гл. сущ.
+perch	гл. сущ.
+periodical	сущ. прил.
+permit	гл. сущ.
+perpendicular	прил. сущ.
+philharmonic	сущ. прил.
+pick	гл. сущ.
+pickle	гл. сущ.
+pillage	гл. сущ.
+pillory	гл. сущ.
+pinch	гл. сущ.
+pink	прил. сущ. гл.
+plague	гл. сущ.
+plastic	сущ. прил.
+play	гл. сущ.
+please	гл. межд.
+plod	гл. сущ.
+pluck	гл. сущ.
+plunge	гл. сущ.
+plunk	гл. сущ.
+plus	предл. сущ. прил.
+ply	гл. сущ.
+poise	гл. сущ.
+poke	гл. сущ.
+polemic	сущ. прил.
+polish	гл. сущ.
+polynomial	сущ. прил.
+pop	гл. сущ. нареч.
+postgraduate	прил. сущ.
+postulate	гл. сущ.
+praise	гл. сущ.
+prance	гл. сущ.
+precipitate	гл. сущ. прил.
+preliminary	прил. сущ.
+presage	гл. сущ.
+presbyterian	прил. сущ.
+present	прил. гл. сущ.
+preserve	гл. сущ.
+pretty	нареч. прил. сущ.
+prick	гл. сущ.
+prim	гл. прил.
+primary	прил. сущ.
+prime	прил. сущ. гл.
+principal	прил. сущ.
+print	гл. сущ.
+probe	гл. сущ.
+prod	гл. сущ.
+produce	гл. сущ.
+proffer	гл. сущ.
+promise	гл. сущ.
+protestant	прил. сущ.
+pry	гл. сущ.
+pucker	гл. сущ.
+puff	гл. сущ.
+pull	гл. сущ.
+puncture	гл. сущ.
+puritan	прил. сущ.
+purl	гл. сущ.
+purple	прил. сущ. гл.
+purport	гл. сущ.
+purr	гл. сущ.
+pussy	сущ. прил.
+putt	гл. сущ.
+putter	гл. сущ.
+puzzle	гл. сущ.
+quadruple	гл. сущ. прил.
+quarterly	прил. сущ. нареч.
+quaver	гл. сущ.
+quit	гл. сущ. прил.
+quiver	гл. сущ.
+radiate	гл. прил.
+radical	прил. сущ.
+ram	гл. сущ.
+ramble	гл. сущ.
+rap	гл. сущ.
+rape	гл. сущ.
+rattle	гл. сущ.
+reach	гл. сущ.
+rear	сущ. гл.
+rebuke	гл. сущ.
+recall	гл. сущ.
+recapture	гл. сущ.
+recess	гл. сущ.
+recruit	гл. сущ.
+redress	гл. сущ.
+reek	гл. сущ.
+refill	гл. сущ.
+regard	гл. сущ.
+regenerate	гл. прил.
+register	гл. сущ.
+regret	гл. сущ.
+reject	гл. сущ.
+relative	прил. сущ.
+relay	гл. сущ.
+remand	гл. сущ.
+remove	гл. сущ.
+render	гл. сущ.
+rent	гл. сущ.
+repeat	гл. сущ.
+repent	гл. прил.
+reply	гл. сущ.
+repose	сущ. гл.
+reprimand	гл. сущ.
+repute	гл. сущ.
+requisition	гл. сущ.
+rescue	гл. сущ.
+resolve	гл. сущ.
+resort	гл. сущ.
+respondent	сущ. прил.
+retch	гл. сущ.
+retort	гл. сущ.
+return	гл. сущ.
+reverse	гл. сущ. прил.
+revise	гл. сущ.
+revolutionary	прил. сущ.
+ride	гл. сущ.
+ridicule	гл. сущ.
+rip	гл. сущ.
+rise	гл. сущ.
+roam	гл. сущ.
+roar	гл. сущ.
+rococo	прил. сущ.
+roll	гл. сущ.
+roman	прил. сущ.
+romp	гл. сущ.
+rose	гл. сущ. прил.
+rove	гл. сущ.
+rowdy	прил. сущ.
+rub	гл. сущ. нареч.
+ruffle	гл. сущ.
+rumble	гл. сущ.
+rummage	гл. сущ.
+run	гл. сущ.
+runaway	прил. сущ.
+rush	гл. сущ.
+rustle	гл. сущ.
+safe	прил. сущ.
+sag	гл. сущ.
+sail	гл. сущ.
+salute	гл. сущ.
+same	мест. прил.
+sap	гл. сущ.
+saving	сущ. прил. предл. союз
+saw	гл. сущ.
+scald	гл. сущ.
+scallop	гл. сущ.
+scare	гл. сущ.
+scarlet	прил. сущ.
+scoff	гл. сущ.
+scorch	гл. сущ.
+scowl	гл. сущ.
+scramble	гл. сущ.
+scrap	гл. сущ.
+scrape	гл. сущ.
+scratch	гл. сущ. прил.
+scrawl	гл. сущ.
+scream	гл. сущ.
+screech	гл. сущ.
+scribe	гл. сущ.
+scrub	гл. сущ.
+scud	гл. сущ.
+scurry	гл. сущ.
+scuttle	гл. сущ.
+sear	гл. прил. сущ.
+second	сущ. нареч.  прил. гл.
+secure	гл. прил.
+select	гл. прил.
+serenade	гл. сущ.
+serial	сущ. прил.
+set	гл. сущ. прил.
+settle	гл. сущ.
+shake	гл. сущ.
+shamble	гл. сущ.
+shave	гл. сущ.
+shim	гл. сущ.
+shimmer	гл. сущ.
+shimmy	гл. сущ.
+shine	гл. сущ.
+shiver	гл. сущ.
+shoot	гл. сущ.
+shout	гл. сущ.
+shove	гл. сущ.
+show	гл. сущ.
+shrug	гл. сущ.
+shudder	гл. сущ.
+shuffle	гл. сущ.
+shuttle	гл. сущ.
+sigh	гл. сущ.
+simmer	гл. сущ.
+since	союз предл. нареч.
+single	гл. сущ. прил.
+singular	прил. сущ.
+sink	гл. сущ.
+sip	гл. сущ.
+sizzle	гл. сущ.
+skip	гл. сущ.
+slack	сущ. прил. гл.
+slam	гл. сущ.
+slant	гл. сущ.
+slap	гл. сущ. нареч.
+slash	гл. сущ.
+slay	сущ. гл.
+sleep	гл. сущ.
+slide	гл. сущ.
+slight	прил. сущ. гл.
+sling	гл. сущ.
+slip	гл. сущ.
+slump	гл. сущ.
+smack	гл. сущ. нареч.
+smart	прил. нареч. гл. сущ.
+smash	гл. сущ. нареч.
+smell	гл. сущ.
+smelt	гл. сущ.
+smile	гл. сущ.
+snag	гл. сущ.
+snap	гл. сущ. нареч.
+snarl	гл. сущ.
+snatch	гл. сущ.
+sneak	гл. сущ.
+sneer	гл. сущ.
+sneeze	гл. сущ.
+snicker	гл. сущ.
+sniff	гл. сущ.
+snoop	гл. сущ.
+snore	гл. сущ.
+snort	гл. сущ.
+snub	гл. сущ. прил.
+soak	гл. сущ.
+socialist	прил. сущ.
+solder	гл. сущ.
+sole	прил. сущ. гл.
+sore	прил. сущ. нареч.
+spar	гл. сущ.
+spare	прил. гл. сущ.
+sparkle	гл. сущ.
+spat	гл. сущ.
+spatter	гл. сущ.
+speaking	сущ. прил.
+spill	гл. сущ.
+spit	гл. сущ.
+splash	гл. сущ.
+split	гл. сущ. прил.
+spoil	гл. сущ.
+spoke	гл. сущ.
+sponsor	гл. сущ.
+spout	гл. сущ.
+sprain	гл. сущ.
+sprawl	гл. сущ.
+spread	гл. сущ.
+sprinkle	гл. сущ.
+sprint	гл. сущ.
+sprout	гл. сущ.
+spruce	сущ. гл. прил.
+sputter	гл. сущ.
+squander	гл. сущ.
+squat	гл. сущ. прил.
+squeal	гл. сущ.
+squeeze	гл. сущ.
+squint	гл. сущ. прил.
+squirt	гл. сущ.
+stagger	гл. сущ.
+stalk	гл. сущ.
+stalwart	прил. сущ.
+stammer	гл. сущ.
+stamp	гл. сущ.
+stampede	гл. сущ.
+stand	гл. сущ.
+stare	гл. сущ.
+start	гл. сущ.
+startle	гл. сущ.
+stay	гл. сущ.
+stink	гл. сущ.
+stir	гл. сущ.
+stoop	гл. сущ.
+stop	гл. сущ.
+straddle	гл. сущ.
+straggle	гл. сущ.
+streamline	гл. сущ. прил.
+stretch	гл. сущ.
+stroll	гл. сущ.
+strop	гл. сущ.
+strut	гл. сущ.
+stumble	гл. сущ.
+subordinate	сущ. гл. прил.
+subsidiary	сущ. прил.
+substitute	гл. сущ.
+suck	гл. сущ.
+sulk	гл. сущ.
+super	прил. сущ.
+surfeit	гл. сущ.
+surmise	гл. сущ.
+surprise	гл. сущ.
+suspect	гл. сущ. прил.
+swagger	гл. сущ. прил.
+swallow	гл. сущ.
+swarm	гл. сущ.
+sway	гл. сущ.
+swear	гл. сущ.
+sweep	гл. сущ.
+swell	гл. прил. сущ.
+swerve	гл. сущ.
+swim	гл. сущ.
+swindle	гл. сущ.
+swing	гл. сущ.
+swirl	гл. сущ.
+swish	гл. сущ. прил.
+swoop	гл. сущ.
+swop	гл. сущ.
+tailor	гл. сущ.
+talk	гл. сущ.
+tan	гл. прил. сущ.
+tangent	прил. сущ.
+taper	гл. сущ.
+tarnish	гл. сущ.
+tatter	гл. сущ.
+tear	гл. сущ.
+teeter	гл. сущ.
+tell-tale	прил. сущ.
+tender	прил. гл. сущ.
+tense	прил. сущ. гл.
+tether	гл. сущ.
+textile	сущ. прил.
+thaw	гл. сущ.
+third	сущ. 
+thirty	сущ. гл.
+throb	гл. сущ.
+throughout	предл. нареч.
+throw	гл. сущ.
+thrust	гл. сущ.
+thump	гл. сущ.
+thwart	гл. сущ. прил.
+tick	гл. сущ.
+tickle	гл. сущ.
+tidy	гл. прил. сущ.
+tie	гл. сущ.
+till	союз предл. гл. сущ.
+tilt	гл. сущ.
+tingle	гл. сущ.
+tinkle	гл. сущ.
+tiptoe	гл. сущ.
+tire	гл. сущ.
+to-day	сущ. нареч.
+today	сущ. нареч.
+tomorrow	сущ. нареч.
+tonight	сущ. нареч.
+torture	гл. сущ.
+toss	гл. сущ.
+touch	гл. сущ.
+toxic	прил. сущ.
+trace	гл. сущ.
+tramp	гл. сущ.
+trample	гл. сущ.
+travel	гл. сущ.
+traverse	гл. сущ.
+treat	гл. сущ.
+tremble	гл. сущ.
+trim	гл. сущ. прил.
+triple	гл. прил.
+trot	гл. сущ.
+trudge	гл. сущ.
+try	гл. сущ.
+tuck	гл. сущ.
+tug	гл. сущ.
+tumble	гл. сущ.
+turn	гл. сущ.
+twenty	сущ. гл.
+twirl	гл. сущ.
+twist	гл. сущ.
+twitch	гл. сущ.
+twitter	гл. сущ.
+underestimate	гл. сущ.
+underground	прил. нареч. сущ.
+underline	гл. сущ.
+underneath	предл. нареч.
+undress	гл. сущ.
+undulate	гл. прил.
+unlike	предл. прил.
+uppermost	нареч. прил.
+urge	гл. сущ.
+use	гл. сущ.
+usher	гл. сущ.
+variable	сущ. прил.
+veer	гл. сущ.
+verbatim	нареч. сущ. прил.
+very	нареч. прил.
+vis-a-vis	предл. сущ. нареч.
+visit	гл. сущ.
+vomit	гл. сущ.
+wad	гл. сущ.
+wade	гл. сущ.
+wager	гл. сущ.
+waggle	гл. сущ.
+wail	гл. сущ.
+wait	гл. сущ.
+walk	гл. сущ.
+wallop	гл. сущ.
+wallow	гл. сущ.
+wan	гл. прил.
+warp	гл. сущ.
+wash	гл. сущ.
+weakly	нареч. прил.
+wear	гл. сущ.
+weekly	прил. нареч. сущ.
+weeping	сущ. прил.
+weir	гл. сущ.
+weird	прил. сущ.
+welcome	гл. прил. сущ.
+weld	гл. сущ.
+westward	нареч. прил. сущ.
+whack	гл. сущ.
+whatever	мест. прил.
+wheeze	гл. сущ.
+whereupon	союз нареч.
+whimper	гл. сущ.
+whinny	гл. сущ.
+whip	гл. сущ.
+whirl	гл. сущ.
+whisk	гл. сущ.
+whisper	гл. сущ.
+whistle	гл. сущ.
+whizz	гл. сущ.
+whole	прил. сущ.
+wholesale	прил. сущ. гл. нареч.
+whoop	гл. сущ.
+wiggle	гл. сущ.
+wilt	гл. сущ.
+win	гл. сущ.
+wince	гл. сущ.
+wink	гл. сущ.
+wipe	гл. сущ.
+wisecrack	гл. сущ.
+wish	гл. сущ.
+wobble	гл. сущ.
+wonder	гл. сущ.
+wont	прил. сущ. гл.
+worry	гл. сущ.
+worth	прил. сущ.
+wound	гл. сущ.
+wrack	гл. сущ.
+wrangle	гл. сущ.
+wrap	гл. сущ.
+wreck	гл. сущ.
+wrench	гл. сущ.
+wrestle	гл. сущ.
+wring	гл. сущ.
+wrong	прил. сущ. нареч. гл.
+yank	гл. сущ.
+yawn	гл. сущ.
+yea	нареч. сущ.
+yell	гл. сущ.
+yesterday	сущ. нареч.
+yield	гл. сущ.
+yodel	гл. сущ.
+zigzag	гл. сущ. прил. нареч.
+zip	гл. сущ.
+zoom	гл. сущ.

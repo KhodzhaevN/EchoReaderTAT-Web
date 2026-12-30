@@ -2,12 +2,13 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>EchoReader</title>
-  <meta name="description" content="Читалка для изучения английского: озвучка, перевод слов и фраз, словарь.">
-  <meta name="theme-color" content="#121418">
-  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="description" content="Читалка для изучения английского: слушайте книги, переводите слова и фразы, повторяйте слова. Работает без интернета.">
+  <meta name="theme-color" content="#111418">
+  <meta name="format-detection" content="telephone=no">
   <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="EchoReader">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -16,15 +17,43 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div id="app" aria-live="polite"></div>
-  <nav id="tabs" class="tabs" hidden>
-    <a href="#/library" data-tab="library"><span class="ic" data-icon="books"></span><span>Книги</span></a>
-    <a href="#/vocab" data-tab="vocab"><span class="ic" data-icon="star"></span><span>Словарь</span></a>
-    <a href="#/settings" data-tab="settings"><span class="ic" data-icon="gear"></span><span>Настройки</span></a>
+  <div id="app"><div id="boot" hidden><p id="boot-text"></p><button class="btn" id="boot-fix">Скачать файлы приложения заново</button></div></div>
+  <nav id="tabs" class="tabs" aria-label="Разделы" hidden>
+    <a href="#/library" data-tab="library"><i data-icon="books"></i><span>Книги</span></a>
+    <a href="#/vocab" data-tab="vocab"><i data-icon="words"></i><span>Слова</span></a>
+    <a href="#/settings" data-tab="settings"><i data-icon="gear"></i><span>Настройки</span></a>
   </nav>
   <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
-  <section id="sheet" class="sheet" hidden role="dialog" aria-modal="true"></section>
-  <div id="toast" class="toast" hidden></div>
+  <section id="sheet" class="sheet" role="dialog" aria-modal="true" tabindex="-1" hidden></section>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script>
+    // Починка запуска. Если в кэше оказались файлы разных версий, убираем файлы приложения и качаем их заново.
+    // Книги, слова, голос и переводчик лежат отдельно и не страдают. Без связи ничего не трогаем: в кэше единственная копия приложения.
+    (function () {
+      var tried = 'er.boot';
+      window.__repair = function () {
+        return fetch('sw.js', { method: 'HEAD', cache: 'no-store' }).then(function (r) {          // HEAD идёт мимо Service Worker, поэтому видно, есть ли связь на самом деле
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          sessionStorage.setItem(tried, '1');
+          return Promise.all([
+            window.caches && caches.keys().then(function (names) { return Promise.all(names.filter(function (n) { return /^er-\d/.test(n); }).map(function (n) { return caches.delete(n); })); }),
+            navigator.serviceWorker && navigator.serviceWorker.getRegistration().then(function (reg) { return reg && reg.unregister(); })
+          ]);
+        }).then(function () {                                                                       // GitHub Pages разрешает браузеру держать файлы 10 минут — берём свежие
+          var files = performance.getEntriesByType('resource').map(function (e) { return e.name; }).filter(function (u) { return u.indexOf(location.origin) === 0 && /\.(js|css)$/.test(u); });
+          return Promise.all(files.map(function (u) { return fetch(u, { cache: 'reload' }); }));
+        }).then(function () { location.reload(); });
+      };
+      window.addEventListener('error', function () { if (!window.__started && !sessionStorage.getItem(tried)) window.__repair().catch(function () {}); }, true);
+      setTimeout(function () {
+        var box = document.getElementById('boot'), text = document.getElementById('boot-text'), b = document.getElementById('boot-fix');
+        if (window.__started || !box) return;
+        text.textContent = 'EchoReader запускается дольше обычного. Книги и слова на месте.';
+        box.hidden = false;
+        b.onclick = function () { b.disabled = true; window.__repair().catch(function () { b.disabled = false; text.textContent = 'Нет связи. Подключитесь к интернету и нажмите ещё раз.'; }); };
+      }, 12000);
+    })();
+  </script>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

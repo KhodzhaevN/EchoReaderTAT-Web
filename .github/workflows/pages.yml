@@ -1,4 +1,4 @@
-# Тесты и публикация на GitHub Pages при каждом push в main.
+# Проверки и публикация на GitHub Pages при каждом push в main.
 name: Pages
 
 on:
@@ -23,16 +23,40 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Логика (общие примеры с ContexTAT)
+        run: node tests/unit.mjs
+      - name: Переводчик в телефоне
+        run: python tools/build_translator.py
       - name: Playwright
         run: |
           pip install playwright
           python -m playwright install --with-deps chromium
-      - name: Сквозной тест (экран iPhone)
+      - name: Сквозной сценарий, экран iPhone
         run: python tests/e2e.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: test-screenshots
+          name: screenshots
+          path: tests/shots/
+
+  # Тот же сценарий на движке Safari. Публикацию не держит: сборка WebKit для Linux отличается от Safari на iPhone.
+  webkit:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          python tools/build_translator.py
+          pip install playwright
+          python -m playwright install --with-deps webkit
+      - run: BROWSER=webkit python tests/e2e.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-webkit
           path: tests/shots/
 
   build:
@@ -51,26 +75,27 @@ jobs:
       - name: Собрать сайт
         run: |
           mkdir _site
-          cp -r index.html styles.css manifest.webmanifest sw.js js vendor icons _site/
+          cp -r index.html styles.css manifest.webmanifest sw.js js dict vendor icons _site/
           touch _site/.nojekyll
+      - name: Переводчик в телефоне (Firefox Translations, контрольные суммы сверяются с Mozilla)
+        run: python tools/build_translator.py _site
       - name: Движок onnxruntime-web со своего сайта (нужно для многопоточности)
         run: |
           npm pack onnxruntime-web@1.31.1 --silent
           tar xzf onnxruntime-web-1.31.1.tgz
           mkdir -p _site/vendor/ort
           cp package/dist/ort.webgpu.min.mjs package/dist/ort-wasm-simd-threaded.asyncify.mjs package/dist/ort-wasm-simd-threaded.asyncify.wasm _site/vendor/ort/
-          ls -la _site/vendor/ort
       - name: Голос Supertonic для iPhone (веса отдельными файлами)
         run: |
           pip install onnx
           python tools/build_models.py _site/models/supertonic3-fp16
-          du -sh _site/models
+          du -sh _site/models/*
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
 
-  # публикация — отдельной задачей: к её началу GitHub уже обработал архив сайта (~200 МБ),
+  # публикация — отдельной задачей: к её началу GitHub уже обработал архив сайта (~230 МБ),
   # иначе deploy-pages иногда не находит его сразу после загрузки
   deploy:
     needs: build

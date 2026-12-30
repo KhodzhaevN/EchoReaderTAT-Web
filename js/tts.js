@@ -1,7 +1,7 @@
-// Озвучка: встроенные голоса iPhone (speechSynthesis) или Supertonic в браузере (onnxruntime-web).
-// Оба движка говорят одно предложение за раз: так работают подсветка, повтор фразы и «следующая/предыдущая».
+// Озвучка: голоса телефона (speechSynthesis), Supertonic в браузере (onnxruntime-web) и готовая запись книги.
+// Первые два говорят по одной фразе, запись играет подряд, а фразы узнаёт по времени.
 
-// ---------- встроенные голоса ----------
+// ---------- голоса телефона ----------
 export class SystemVoice {
   constructor() {
     this.name = 'system';
@@ -12,39 +12,43 @@ export class SystemVoice {
 
   static available() { return 'speechSynthesis' in window; }
 
-  /** Английские голоса; лучшие (Enhanced/Premium, Siri) — первыми. */
+  /** Английские голоса. Скачанные «улучшенные» голоса и Siri iPhone веб-страницам не показывает (WebKit 290497). */
   static async voices() {
     if (!SystemVoice.available()) return [];
     let list = speechSynthesis.getVoices();
     if (!list.length) {
       await new Promise((r) => {
-        const done = () => r();
-        speechSynthesis.addEventListener('voiceschanged', done, { once: true });
-        setTimeout(done, 1500);
+        speechSynthesis.addEventListener?.('voiceschanged', r, { once: true });
+        setTimeout(r, 1500);
       });
       list = speechSynthesis.getVoices();
     }
-    const score = (v) => (/premium|enhanced|siri|neural|natural/i.test(v.name) ? 0 : 1) + (v.lang === 'en-US' ? 0 : 0.5);
-    return list.filter((v) => /^en[-_]/i.test(v.lang) || v.lang === 'en').sort((a, b) => score(a) - score(b) || a.name.localeCompare(b.name));
+    const joke = /^(?:albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|kathy|ralph|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)\b/i;   // шуточные и старые роботизированные
+    const score = (v) => (/premium|enhanced|siri|neural|natural|улучш/i.test(v.name) ? 0 : joke.test(v.name) ? 4 : 1) + (/en[-_]US/i.test(v.lang) ? 0 : 0.5);
+    return list.filter((v) => /^en([-_]|$)/i.test(v.lang)).sort((a, b) => score(a) - score(b) || a.name.localeCompare(b.name));
   }
 
   async prepare() { /* ничего не нужно */ }
 
   speak(text) {
+    if (!SystemVoice.available()) return Promise.reject(new Error('в этом браузере нет голосов — включите Supertonic в настройках'));
     return new Promise((resolve, reject) => {
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'en-US';
       const v = speechSynthesis.getVoices().find((x) => x.voiceURI === this.voiceURI);
       if (v) { u.voice = v; u.lang = v.lang; }
       u.rate = Math.max(0.5, Math.min(2, this.rate));
-      let settled = false;
-      const finish = (fn) => (arg) => { if (!settled) { settled = true; this._cancel = null; fn(arg); } };
-      u.onend = finish(resolve);
-      u.onerror = (e) => finish(e.error === 'interrupted' || e.error === 'canceled' ? resolve : reject)(e.error ? new Error(e.error) : e);
-      this._cancel = finish(resolve);
+      let settled = false, timer = 0;
+      const finish = (fn) => (arg) => { if (!settled) { settled = true; clearTimeout(timer); this._cancel = null; fn(arg); } };
+      const done = finish(resolve), fail = finish(reject);
+      // iOS изредка «теряет» фразу и не присылает конец: ждём с запасом и идём дальше
+      timer = setTimeout(done, 6000 + (text.length * 160) / u.rate);
+      u.onend = done;
+      u.onerror = (e) => (e.error === 'interrupted' || e.error === 'canceled' ? done() : fail(new Error(e.error === 'not-allowed' ? 'телефон не дал начать чтение — нажмите ▶ ещё раз' : e.error || 'голос не ответил')));
+      this._cancel = done;
+      this._u = u;                                   // Safari останавливает речь, если на фразу никто не ссылается
       speechSynthesis.cancel();
       speechSynthesis.speak(u);
-      // iOS иногда «засыпает» на длинных паузах — будим
       if (speechSynthesis.paused) speechSynthesis.resume();
     });
   }
@@ -56,6 +60,165 @@ export class SystemVoice {
 
   prefetch() { /* синтез мгновенный */ }
   want() { /* не нужно */ }
+}
+
+// ---------- готовая запись ----------
+/** Звук книги (EPUB Media Overlays). Файл играет целиком, без остановок между фразами, поэтому чтение не прерывается, когда экран погас. */
+export class BookVoice {
+  /** clips — [{ p, s, f: номер файла, a: начало, b: конец }] по порядку; file(n) → Promise<Blob>. */
+  constructor(clips, file) {
+    this.name = 'book';
+    this.clips = clips;
+    this.file = file;
+    this.at = new Map(clips.map((c, i) => [`${c.p}.${c.s}`, i]));
+    this.el = new Audio();
+    this.el.preload = 'auto';
+    this.el.setAttribute('playsinline', '');
+    this.el.preservesPitch = this.el.webkitPreservesPitch = true;
+    this.rate = 1;
+    this.mode = 'flow';
+    this.i = 0;
+    this.loaded = -1;
+    this.stale = true;                                           // источник назначить заново перед следующим запуском, см. _start
+    this.urls = new Map();
+    this.timer = 0;
+    this.watch = 0;
+    this.gen = 0;
+    this.on = {};
+  }
+
+  /** Номер записи для фразы; если у неё звука нет (подзаголовок, картинка) — следующая со звуком. */
+  indexOf(p, s) {
+    const i = this.at.get(`${p}.${s}`);
+    if (i !== undefined) return i;
+    const j = this.clips.findIndex((c) => c.p > p || (c.p === p && c.s >= s));
+    return j < 0 ? this.clips.length - 1 : j;
+  }
+
+  async url(n) {
+    if (!this.urls.has(n)) {
+      const blob = await this.file(n);
+      if (!blob) throw new Error('звук этой главы не найден');
+      this.urls.set(n, URL.createObjectURL(blob));
+      for (const [k, u] of this.urls) if (this.urls.size > 3 && k !== n && k !== this.loaded) { URL.revokeObjectURL(u); this.urls.delete(k); }
+    }
+    return this.urls.get(n);
+  }
+
+  /** Подготовить файл заранее: тогда ▶ запускает звук сразу, в самом нажатии (этого требует iPhone). */
+  async load(p, s) {
+    const c = this.clips[this.indexOf(p, s)];
+    if (this.loaded === c.f) return;
+    const u = await this.url(c.f);
+    if (this.loaded !== c.f) { this.loaded = c.f; this.el.src = u; }
+  }
+
+  async play(p, s, on) {
+    const gen = ++this.gen;
+    this.on = on;
+    this.i = this.indexOf(p, s);
+    await this._start(gen);
+  }
+
+  /** Перейти к другой фразе, не останавливая звук: при погашенном экране iPhone может не дать включить его снова. */
+  jump(p, s) {
+    const gen = this.gen, i = this.indexOf(p, s), c = this.clips[i];
+    this.i = i;
+    if (this.loaded !== c.f || this.el.paused || this.el.readyState < 1) { this._start(gen).catch((e) => { if (gen === this.gen) this.on.error?.(e); }); return; }
+    clearTimeout(this.timer);
+    this.echoed = -1;
+    this.el.currentTime = c.a;
+    this.on.phrase?.(c.p, c.s);
+    if (gen === this.gen) this._tick(gen);
+  }
+
+  async _start(gen, again = false) {
+    const c = this.clips[this.i], el = this.el;
+    clearTimeout(this.timer);
+    this._guard(gen, again);
+    if (this.loaded !== c.f) await this.load(c.p, c.s);
+    if (gen !== this.gen) return;
+    // iOS 26: после возврата в приложение с экрана «Домой» звук «играет» молча, если источник назначен заранее (WebKit 295518).
+    // Назначаем его в самом нажатии ▶. При погашенном экране не трогаем: там новый источник не начнётся (WebKit 261858).
+    if (this.stale && document.visibilityState === 'visible') { el.src = this.urls.get(c.f); this.stale = false; }
+    el.onended = () => { if (gen === this.gen) this._next(gen, true); };
+    el.onerror = () => { if (gen === this.gen) this.on.error?.(new Error('не удалось воспроизвести запись')); };
+    el.playbackRate = el.defaultPlaybackRate = this.rate;
+    el.onpause = () => setTimeout(() => { if (gen === this.gen && el.paused && !el.ended && !this.holding) this.on.paused?.(); }, 300);
+    this.holding = false;
+    this.echoed = -1;
+    const seek = () => { if (Math.abs(el.currentTime - c.a) > 0.05) el.currentTime = c.a; };
+    if (el.readyState >= 1) seek();
+    else {                                                       // длина ещё не известна: до перехода к фразе звук молчит
+      el.muted = c.a > 0.5;
+      const loud = () => { el.muted = false; };
+      el.addEventListener('loadedmetadata', () => { if (gen === this.gen) seek(); if (Math.abs(el.currentTime - c.a) < 0.06) loud(); else { el.addEventListener('seeked', loud, { once: true }); setTimeout(loud, 1500); } }, { once: true });
+    }
+    this.on.phrase?.(c.p, c.s);
+    if (gen !== this.gen) return;                                // на этой фразе сработал таймер сна
+    try { await el.play(); } catch (e) {
+      if (gen !== this.gen || e.name === 'AbortError') return;
+      throw new Error(e.name === 'NotAllowedError' ? 'телефон не дал включить звук — нажмите ▶ ещё раз' : e.message);
+    }
+    if (gen === this.gen) this._tick(gen);
+  }
+
+  /** Звук включён, а время стоит уже четыре секунды: назначаем источник заново; не помогло — сообщаем об ошибке. */
+  _guard(gen, again) {
+    clearInterval(this.watch);
+    let last = -1, same = 0;
+    this.watch = setInterval(() => {
+      const t = this.el.currentTime;
+      same = t === last && !this.holding ? same + 1 : 0;
+      last = t;
+      if (same < 4) return;
+      clearInterval(this.watch);
+      if (again) { this.on.error?.(new Error('звук не пошёл')); return; }
+      this.stale = true;
+      this._start(gen, true).catch((e) => { if (gen === this.gen) this.on.error?.(e); });
+    }, 1000);
+  }
+
+  _tick(gen) {
+    if (gen !== this.gen) return;
+    const el = this.el, t = el.currentTime, c = this.clips[this.i], n = this.clips[this.i + 1];
+    const end = n && n.f === c.f ? Math.min(c.b + 0.12, n.a) : c.b + 0.12;
+    if (!el.paused && t >= c.a - 0.3) {
+      if (this.mode === 'flow') {
+        let i = this.i;
+        while (this.clips[i + 1]?.f === c.f && this.clips[i + 1].a <= t + 0.03) i += 1;
+        if (i !== this.i) { this.i = i; const x = this.clips[i]; this.on.phrase?.(x.p, x.s); if (gen !== this.gen) return; }
+        if (el.duration - t < 25) { const f = this.clips.find((x) => x.f > c.f)?.f; if (f !== undefined && !this.urls.has(f)) this.url(f).catch(() => {}); }   // следующая глава — заранее
+      } else if (t >= end) {
+        if (this.mode === 'repeat') { el.currentTime = c.a; this.on.phrase?.(c.p, c.s); } else { this._echo(gen, c); return; }
+      }
+    }
+    const x = this.clips[this.i], y = this.clips[this.i + 1];
+    const edge = this.mode === 'flow' && y?.f === x.f ? y.a : end;
+    const left = ((edge - el.currentTime) / (el.playbackRate || 1)) * 1000;
+    this.timer = setTimeout(() => this._tick(gen), Math.max(20, Math.min(250, left > 0 ? left : 60)));
+  }
+
+  /** «Эхо»: пауза, чтобы повторить фразу вслух, и дальше. */
+  _echo(gen, c) {
+    this.holding = true;
+    this.el.pause();
+    const ms = ((c.b - c.a) / this.rate) * 1250 + 700;
+    this.on.echo?.(ms);
+    this.timer = setTimeout(() => { if (gen === this.gen) this._next(gen); }, ms);
+  }
+
+  _next(gen, ended = false) {
+    if (ended && this.mode === 'repeat') { this._start(gen).catch((e) => this.on.error?.(e)); return; }
+    if (ended && this.mode === 'echo' && this.echoed !== this.i) { this.echoed = this.i; this._echo(gen, this.clips[this.i]); return; }
+    if (ended && this.mode === 'flow') { const f = this.clips[this.i].f; while (this.clips[this.i + 1]?.f === f) this.i += 1; }
+    if (this.i + 1 >= this.clips.length) { this.stop(); this.on.end?.(); return; }
+    this.i += 1;
+    this._start(gen).catch((e) => { if (gen === this.gen) this.on.error?.(e); });
+  }
+
+  stop() { this.gen += 1; clearTimeout(this.timer); clearInterval(this.watch); this.el.pause(); }
+  destroy() { this.stop(); this.el.removeAttribute('src'); this.el.load(); for (const u of this.urls.values()) URL.revokeObjectURL(u); this.urls.clear(); this.loaded = -1; }
 }
 
 // ---------- Supertonic ----------
@@ -80,7 +243,7 @@ const SUPERTONIC_FP16 = new URL('../models/supertonic3-fp16', import.meta.url).h
 const LOW_MEM = { graphOptimizationLevel: 'basic', enableCpuMemArena: false, enableMemPattern: false };
 
 // Версия этого файла: app.js сверяет её со своей — если браузер подсунул старый tts.js из кэша, приложение обновится.
-export const TTS_VERSION = '0.3.1';
+export const TTS_VERSION = '0.4.0';
 
 // Журнал шагов загрузки Supertonic: если iOS закроет страницу, при следующем запуске видно, где это случилось.
 export function stLog(msg) {
@@ -339,7 +502,13 @@ export function isMobileSafari() {
 export const SUPERTONIC_VOICES = { M1: 'Мужской 1', M2: 'Мужской 2', M3: 'Мужской 3', M4: 'Мужской 4', M5: 'Мужской 5',
   F1: 'Женский 1', F2: 'Женский 2', F3: 'Женский 3', F4: 'Женский 4', F5: 'Женский 5' };
 
-const SILENCE = 'data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+/** 0,1 с тишины: ею «разблокируем» звук в самом нажатии. */
+function silence() {
+  const n = 800, v = new DataView(new ArrayBuffer(44 + n * 2)), put = (at, t) => [...t].forEach((c, k) => v.setUint8(at + k, c.charCodeAt(0)));
+  put(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); put(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); put(36, 'data'); v.setUint32(40, n * 2, true);
+  return URL.createObjectURL(new Blob([v], { type: 'audio/wav' }));
+}
 
 export class SupertonicVoice {
   constructor() {
@@ -457,7 +626,7 @@ export class SupertonicVoice {
     }
     const el = this._audioEl();
     if (this._unlocked) return;
-    el.src = SILENCE;
+    el.src = silence();
     const p = el.play();
     if (p) p.then(() => { this._unlocked = true; }).catch(() => {});
   }

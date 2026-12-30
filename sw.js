@@ -1,42 +1,38 @@
-// Офлайн-режим и изоляция страницы.
-// • Оболочка приложения — из кэша, обновление в фоне.
-// • Голос Supertonic (models/) приложение кладёт в кэш само; здесь только отдаём его с диска.
-// • Движок onnxruntime (vendor/ort/, ~29 МБ) кэшируется при первой загрузке в отдельный кэш.
-// • Ко всем ответам сайта добавляются заголовки COOP/COEP: без них браузер не даёт движку
-//   работать в несколько потоков (SharedArrayBuffer), а GitHub Pages свои заголовки ставить не умеет.
-const VERSION = 'er-0.3.1';
-// На iPhone изоляцию не включаем: в 4 потока синтез шёл медленнее (6.6 с против 2.5 с) и страница падала.
+// Работа без интернета и изоляция страницы.
+// • Файлы приложения ставятся в кэш версии целиком и отдаются только оттуда: половины старой версии с половиной новой не бывает.
+// • Голос Supertonic (er-models), его движок (er-engine) и переводчик (er-mt) живут между версиями приложения.
+// • К ответам сайта добавляются заголовки COOP/COEP: без них браузер не даёт движку голоса работать в несколько потоков, а GitHub Pages свои заголовки ставить не умеет.
+const VERSION = 'er-0.4.0';
+// На iPhone изоляцию не включаем: в 4 потока синтез шёл медленнее (6,6 с против 2,5 с), и страница падала.
 const IOS = /iPhone|iPad|iPod/.test(self.navigator.userAgent) || (/Macintosh/.test(self.navigator.userAgent) && self.navigator.maxTouchPoints > 1);
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/app.js', './js/db.js', './js/text.js', './js/parsers.js', './js/translate.js', './js/tts.js', './js/sample.js',
+  ...['app', 'backup', 'card', 'db', 'dict', 'lemma', 'lexicon', 'library', 'mt', 'mt-worker', 'parsers', 'phone-translator', 'phrasal', 'reader', 'reader-sheets', 'review', 'sample', 'settings', 'settings-view', 'srs', 'stats', 'sync', 'text', 'translate', 'tts', 'ui', 'vocab', 'voice'].map((n) => `./js/${n}.js`),
   './js/vendor-supertonic/helper.js',
   './vendor/jszip.min.js', './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ];
-const HEAVY = 'er-models';   // голос Supertonic: не стирается при обновлении приложения
-const ENGINE = 'er-engine';  // onnxruntime: тоже живёт между версиями приложения
+const DATA = ['./dict/en-ru.txt.gz', './dict/levels.txt', './dict/phrasals.tsv'];      // без словаря приложение работает, поэтому его сбой обновлению не мешает
+const KEEP = ['er-models', 'er-engine', 'er-mt'];
 
-self.addEventListener('install', (e) => {
-  // cache: 'reload' — мимо кэша браузера: иначе GitHub Pages (кэш 10 мин) может подсунуть старые файлы
-  e.waitUntil(caches.open(VERSION)
-    .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
-    .then(() => self.skipWaiting()));
-});
+/** Все файлы версии разом: либо в кэше целая версия, либо ничего. */
+async function fill() {
+  const fresh = (u) => new Request(u, { cache: 'reload' });                                   // мимо кэша браузера: GitHub Pages разрешает держать файлы 10 минут
+  const c = await caches.open(VERSION);
+  await Promise.all([c.addAll(SHELL.map(fresh)), ...DATA.map((u) => c.add(fresh(u)).catch(() => {}))]);
+}
+let filling = null;
+
+self.addEventListener('install', (e) => { e.waitUntil(fill().then(() => self.skipWaiting())); });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== VERSION && k !== HEAVY && k !== ENGINE) await caches.delete(k);
-    // до 0.3.0 движок брался с jsdelivr и лежал вместе с голосом — теперь он свой, старая копия (~29 МБ) не нужна
-    try {
-      const heavy = await caches.open(HEAVY);
-      for (const r of await heavy.keys()) if (r.url.includes('cdn.jsdelivr.net')) await heavy.delete(r);
-    } catch (_) { /* нет кэша — нечего чистить */ }
+    for (const k of await caches.keys()) if (k.startsWith('er-') && k !== VERSION && !KEEP.includes(k)) await caches.delete(k);       // чужие кэши на том же адресе github.io не трогаем
     await self.clients.claim();
   })());
 });
 
-/** Ответ с заголовками изоляции (сам кэш не меняем — заголовки добавляются при выдаче). */
+/** Ответ с заголовками изоляции (в кэше — без них: заголовки добавляются при выдаче). */
 function isolate(res) {
   if (IOS || !res || res.type === 'opaque' || res.type === 'opaqueredirect' || res.status === 0) return res;
   const h = new Headers(res.headers);
@@ -45,42 +41,31 @@ function isolate(res) {
   h.set('Cross-Origin-Resource-Policy', 'same-origin');
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
 }
+const from = async (name, req) => (await caches.open(name)).match(req, { ignoreSearch: true });
 
 self.addEventListener('fetch', (e) => {
-  const req = e.request;
-  if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;   // переводчики и словарь — всегда из сети (CORS)
-
-  if (url.pathname.includes('/models/')) {
-    // голос Supertonic: файлы скачивает и кладёт в кэш само приложение; здесь только отдаём их из кэша
-    // (поток с диска, без копии в памяти страницы). Ничего не дописываем в кэш — иначе лишняя копия.
-    e.respondWith(caches.open(HEAVY).then((c) => c.match(req.url)).then((hit) => hit || fetch(req)).then(isolate));
-    return;
-  }
-
-  if (url.pathname.includes('/vendor/ort/')) {
-    e.respondWith((async () => {
-      const cache = await caches.open(ENGINE);
-      const hit = await cache.match(req.url);
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;        // переводчики и словарь — всегда из сети
+  e.respondWith((async () => {
+    // переводчик и голос кладёт в кэш само приложение, здесь их только отдаём: поток идёт с диска, без копии в памяти страницы
+    if (/\/(?:models\/enru|vendor\/bergamot)\//.test(url.pathname)) return isolate((await from('er-mt', req.url)) || (await fetch(req)));
+    if (url.pathname.includes('/models/')) return isolate((await from('er-models', req.url)) || (await fetch(req)));
+    if (url.pathname.includes('/vendor/ort/')) {
+      const hit = await from('er-engine', req.url);
       if (hit) return isolate(hit);
       const res = await fetch(req.url, { cache: 'reload' });
-      if (res.ok) e.waitUntil(cache.put(req.url, res.clone()).catch(() => {}));   // запись в кэш — параллельно
+      if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open('er-engine').then((c) => c.put(req.url, copy)).catch(() => {})); }
       return isolate(res);
-    })());
-    return;
-  }
-
-  e.respondWith((async () => {
-    const cache = await caches.open(VERSION);
-    const hit = await cache.match(req, { ignoreSearch: true });
-    // свежая версия с сервера (с проверкой, а не из кэша браузера); у запроса страницы параметры менять нельзя
-    const net = fetch(req.mode === 'navigate' ? req.url : req, { cache: 'no-cache' }).then((res) => {
-      if (res.ok && res.type === 'basic') cache.put(req, res.clone()).catch(() => {});
-      return res;
-    }).catch(() => null);
-    if (hit) { e.waitUntil(net); return isolate(hit); }       // быстро из кэша, обновление — в фоне
-    const res = await net;
-    return isolate(res || (req.mode === 'navigate' ? await cache.match('./index.html') : Response.error()));
+    }
+    const hit = (await from(VERSION, req)) || (req.mode === 'navigate' && url.pathname.endsWith('/') ? await from(VERSION, './index.html') : null);
+    if (hit) return isolate(hit);
+    if (url.pathname.includes('/dict/')) {                       // словарь не скачался при установке — догружаем
+      const res = await fetch(req);
+      if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(VERSION).then((c) => c.put(req.url, copy)).catch(() => {})); }
+      return isolate(res);
+    }
+    // кэш версии пропал, например браузер освобождал место: собираем его заново, чтобы приложение снова открывалось без связи
+    if (req.mode === 'navigate') e.waitUntil(filling ||= fill().catch(() => {}).finally(() => { filling = null; }));
+    try { return isolate(await fetch(req.mode === 'navigate' ? req.url : req)); } catch (_) { return isolate(req.mode === 'navigate' ? await from(VERSION, './index.html') : null) || Response.error(); }
   })());
 });
